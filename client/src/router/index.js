@@ -6,11 +6,8 @@ const RegisterView = () => import('../views/RegisterView.vue')
 const Verify2FAView = () => import('../views/Verify2FAView.vue')
 import DashboardView from '../views/DashboardView.vue'
 const ProfileView = () => import('../views/ProfileView.vue')
-const ListView = () => import('../views/ListView.vue')
-const HistoryView = () => import('../views/HistoryView.vue')
 const ToolsView = () => import('../views/ToolsView.vue')
 const EstateView = () => import('../views/EstateView.vue')
-const HealthMonitorView = () => import('../views/HealthMonitorView.vue')
 const MoneyDashboardView = () => import('../views/MoneyDashboardView.vue')
 const ChatView = () => import('../views/ChatView.vue')
 const LibraryView = () => import('../views/LibraryView.vue')
@@ -24,11 +21,8 @@ const routes = [
   { path: '/', name: 'dashboard', component: DashboardView },
   { path: '/assistant', name: 'assistant', component: AssistantView, meta: { auth: true } },
   { path: '/profile', name: 'profile', component: ProfileView, meta: { auth: true } },
-  { path: '/list', name: 'list', component: ListView, meta: { auth: true, admin: true } },
-  { path: '/history/:id', name: 'history', component: HistoryView, meta: { auth: true } },
   { path: '/tools', name: 'tools', component: ToolsView, meta: { auth: true } },
   { path: '/estate', name: 'estate', component: EstateView, meta: { auth: true } },
-  { path: '/health', name: 'health', component: HealthMonitorView, meta: { auth: true } },
   { path: '/money', name: 'money', component: MoneyDashboardView, meta: { auth: true } },
   { path: '/chat', name: 'chat', component: ChatView, meta: { auth: true } },
   { path: '/library', name: 'library', component: LibraryView, meta: { auth: true } },

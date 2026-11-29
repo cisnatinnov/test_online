@@ -9,13 +9,13 @@ const request = require('supertest');
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const models = require('../models');
-const { sequelize, User, Identity, Borrowing, Book, BMI, VitalSigns, TwoFactorCode, BloodSugar } = models;
+const { sequelize, User, Borrowing, Book, TwoFactorCode } = models;
 const app = express();
 app.use(express.json());
-for (const [prefix, file] of Object.entries({ auth: 'auth', money: 'money', library: 'library', estate: 'estate', categories: 'category', bmi: 'bmi', bloodsugar: 'bloodSugar', 'vital-signs': 'vitalSigns', chat: 'chat' })) {
+for (const [prefix, file] of Object.entries({ auth: 'auth', money: 'money', library: 'library', estate: 'estate', categories: 'category', chat: 'chat' })) {
   app.use(`/api/${prefix}`, require(`../routes/${file}Routes`));
 }
-let token, otherToken, adminToken, identity;
+let token, otherToken, adminToken;
 const call = (method, path, body, auth = token) => {
   const req = request(app)[method](`/api${path}`).set('Authorization', `Bearer ${auth}`);
   return body === undefined ? req : req.send(body);
@@ -28,7 +28,6 @@ beforeAll(async () => {
     { username: 'flow-admin', email: 'admin@example.test', password: 'unused', role: 'admin' },
   ]);
   [token, otherToken, adminToken] = users.map(u => jwt.sign({ id: u.id, username: u.username, role: u.role }, process.env.JWT_SECRET, { expiresIn: '1h' }));
-  identity = await Identity.create({ id_user: users[0].id, name: 'Test patient', height: 170, birthdate: '1995-05-15', gender: 'male' });
 });
 afterAll(() => sequelize.close());
 
@@ -48,17 +47,6 @@ describe.each(['expense', 'saving'])('Money %s', type => {
     expect((await call('put', `/money/${type}/${id}`, { amount })).status).toBe(400);
   });
   test('delete the record', async () => { expect((await call('delete', `/money/${type}/${id}`)).status).toBe(200); });
-});
-
-test('health recording keeps only the latest BMI and vitals current and isolates patients', async () => {
-  for (const weight of [65, 68]) expect((await call('post', '/bmi', { identity_id: identity.id, weight })).status).toBe(200);
-  expect(await BMI.count({ where: { id_identity: identity.id, status: 'current' } })).toBe(1);
-  expect(await BMI.count({ where: { id_identity: identity.id, status: 'past' } })).toBe(1);
-  expect((await call('post', '/bmi', { identity_id: identity.id, weight: 70 }, otherToken)).status).toBe(404);
-  for (const heart_rate of [70, 72]) expect((await call('post', '/vital-signs', { identity_id: identity.id, heart_rate, systolic: 120, diastolic: 80, temperature: 36.8, spo2: 98, respiratory_rate: 16 })).status).toBe(200);
-  expect(await VitalSigns.count({ where: { id_identity: identity.id, status: 'current' } })).toBe(1);
-  for (const sugar of [90, 95]) expect((await call('post', '/bloodsugar', { identity_id: identity.id, sugar })).status).toBe(200);
-  expect(await BloodSugar.count({ where: { id_identity: identity.id, status: 'current' } })).toBe(1);
 });
 
 test('library supports zero stock, borrow, overdue, authorised return, and stock integrity', async () => {

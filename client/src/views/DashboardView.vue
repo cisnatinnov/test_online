@@ -11,13 +11,11 @@ const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(localStorage.getItem('sidebar-collapsed') === 'true')
 const features = computed(() => [
   { route: '/assistant', icon: 'assistant', label: 'assistant', desc: 'assistantDesc', colour: '#65e4ca' },
-  { route: '/health', icon: 'health', label: 'healthMonitoring', desc: 'healthMonitoringDesc', colour: '#65e4ca' },
   ...(auth.user?.role !== 'admin' ? [{ route: '/money', icon: 'money', label: 'moneyManagement', desc: 'moneyManagementDesc', colour: '#a7b8ff' }] : []),
   { route: '/estate', icon: 'estate', label: 'estateManagement', desc: 'estateManagementDesc', colour: '#b9df91' },
   { route: '/chat', icon: 'chat', label: 'chat', desc: 'chatDesc', colour: '#78ceff' },
   { route: '/library', icon: 'library', label: 'library', desc: 'libraryDesc', colour: '#edbb8e' },
   { route: '/tools', icon: 'tools', label: 'tools', desc: 'toolsDesc', colour: '#d2adff' },
-  ...(auth.user?.role === 'admin' ? [{ route: '/list', icon: 'list', label: 'patientData', desc: 'patientDataDesc', colour: '#ffabb9' }] : []),
 ])
 </script>
 
@@ -52,10 +50,10 @@ const features = computed(() => [
           <div class="orbit-grid"></div><div class="orbit orbit-outer"></div><div class="orbit orbit-middle"></div><div class="orbit orbit-inner"></div>
           <div class="orbit-axis axis-horizontal"></div><div class="orbit-axis axis-vertical"></div>
           <div class="orbit-core"><span>P</span><small>PEAS</small></div>
-          <div class="orbit-node node-health"><ModuleIcon name="health" /></div>
+          <div class="orbit-node node-health"><ModuleIcon name="library" /></div>
           <div class="orbit-node node-estate"><ModuleIcon name="estate" /></div>
           <div class="orbit-node node-money"><ModuleIcon name="money" /></div>
-          <span class="orbit-coordinate coordinate-top">01 / 07</span><span class="orbit-coordinate coordinate-bottom">{{ t('workspace.connected') }}</span>
+          <span class="orbit-coordinate coordinate-top">01 / {{ String(features.length).padStart(2, '0') }}</span><span class="orbit-coordinate coordinate-bottom">{{ t('workspace.connected') }}</span>
         </div>
       </section>
       <section id="modules" class="modules-section">

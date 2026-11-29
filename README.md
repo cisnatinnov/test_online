@@ -5,29 +5,16 @@ The AI assistant supports streamed text replies, conversation context, Stop,
 and New chat. See [AI setup](AI_SETUP.md) to configure server-side credentials.
 An API key is required for live replies; no simulated answers are shown.
 
-A health monitoring web application with BMI tracking, blood sugar monitoring, vital signs monitoring, patient health risk assessment, money management, palm oil estate management, real-time chat, and library management. Built with Node.js, Express, Sequelize ORM, PostgreSQL, and Vue 3.
+A personal workspace for finances, palm oil estate management, real-time chat, library management, and everyday tools. Built with Node.js, Express, Sequelize, PostgreSQL, and Vue 3.
 
 ## Features
 
-### Health Monitoring
-- **BMI Calculator**: Calculate and track Body Mass Index with age- and gender-based category classification — adult WHO (18-59), elderly normal range 22-27 (>=60), pediatric sex-specific Cole/IOTF cutoffs (2-17)
-- **Blood Sugar Monitor**: Track blood sugar levels with age-based threshold evaluation (sex-independent: age < 50 normal 70-100, age >= 50 normal 70-110)
-- **Vital Signs Monitor**: Blood pressure, heart rate, body temperature, SpO2, respiratory rate with age- and gender-based clinical evaluation — PALS pediatric BP thresholds (1-12), AHA adult BP bands, HR with wider adult female band (105 bpm upper), RR with elderly band (>=65)
-- **Health Risk Assessment**: Composite risk scoring from BMI, blood sugar, vital signs, and age factors
-- **Health Trend Analysis**: Track BMI, blood sugar, and vital signs trends over time per patient
-- **Health Alerts**: Flag patients with high-risk health status
-- **Population Statistics**: BMI, blood sugar, vital signs, and risk distribution across all patients
-- **Past/Current Vital Signs History**: Vital signs history rows show past/current status badges (current row highlighted); every row is evaluated server-side using the patient's age and gender
-- **i18n Health Labels**: BMI status, blood sugar conclusion, and blood sugar description are stored as canonical Indonesian strings and translated client-side to the selected language (all 5 locales)
-- **API Traffic Tracking**: Monitor API request logs with method, path, status, response time, and user info
-- **Accessible to All Users**: The Health Monitor page (`/health`) is accessible to all authenticated users (non-admin sees only own patients); API traffic dashboard section remains admin-only
-- **Sidebar Navigation**: All authenticated pages now use a unified sidebar navigation component (`Sidebar.vue`) with sectioned links (main menu, admin items, extra items), language switcher, and logout. Sidebar supports collapse/expand toggle (persisted in localStorage) for compact icon-only mode on desktop
+Patient health monitoring now runs in [Hospital Information System](hospital-information-system/README.md).
 
 ### Internationalization (i18n)
 - **5 Language Options**: English (UK), English (US), Bahasa Indonesia, Espanol, Portugues
 - **Language Preference**: Saved in localStorage and persists across sessions
 - **Language Switcher**: Dropdown select component available on login, register, and sidebar on all authenticated pages
-- **Health Label Translation**: BMI status categories, blood sugar conclusions, and blood sugar descriptions translated in all 5 locales with unknown-value fallback
 
 ### Progressive Web App (PWA)
 - **Installable**: Can be installed on Android and iOS devices
@@ -46,7 +33,6 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 - **Error Handlers**: Global unhandled rejection and exception handlers
 
 ### Transaction Safety
-- **Race Condition Prevention**: Database transactions for BMI, blood sugar, and vital signs status updates
 - **Library Operations**: Borrow/return operations wrapped in transactions for data integrity
 - **Partial Update Safety**: Identity updates only modify fields provided in the request, preventing accidental `NaN` or `null` overwrites
 
@@ -72,7 +58,6 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 
 ### Patient Management
 - **Identity CRUD**: Identity creation requires a valid user account; admin can assign identities to any user with email notification
-- **Data Isolation**: Non-admin users only see their own patients' data across all endpoints including BMI, blood sugar, vital signs, and history
 
 ### Money Management
 - **Expense/Saving Tracking**: CRUD with category and description
@@ -121,13 +106,12 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 - PDF includes: summary (total expense, saving, balance), itemized tables with date, category, description, and amount
 
 ### Frontend (Vue 3 SPA)
-- **Health Monitor Page**: Record vitals (BP, HR, temp, SpO2, resp rate), BMI, and blood sugar via separate input cards; color-coded metric cards with previous data labels (low/yellow, normal/green, high/red); click on metric cards to toggle corresponding history sections (BMI, blood sugar, vital signs) — hidden by default, shown on click with chevron hint; BP status flags and color-coded status badges on each vital sign data cell (HR, Temp, SpO2, Resp: Low/Normal/High); vital signs history includes a past/current Status badge column with the current row visually highlighted; every history row is evaluated server-side using the patient's age and gender and rendered with appropriate badges; patient name, age, and gender chip shown above the dashboard; API traffic dashboard with request logs, hourly charts, and status breakdowns (admin-only API traffic section). Patient auto-selected for non-admin users; `identity_id` auto-resolved from user's identity for non-admin. Accepts `?identity=` query param for admin direct navigation to a specific patient. Health status labels (BMI status, sugar conclusion/description) follow the selected UI language via client-side translation.
 - **Money Dashboard Page**: Expense/saving CRUD, category dropdowns (from Category API), category breakdowns, trend charts, financial summary
 - **Estate View Page**: Create estates, plant trees, view canvas visualization, stats, drone plans
 - **Chat Page**: Real-time messaging with chat rooms, online users, typing indicators
 - **Category Management Page**: Spending/saving category CRUD with duplicate prevention, integrated with Money Dashboard dropdowns
 - **Library Page**: Book catalog with search/filter, borrowing management, fine display, library statistics with category breakdown, admin-only fine/duration settings panel
-- **Dashboard Page**: Public landing page showing login/register for unauthenticated users; welcome greeting with user avatar, feature navigation cards (health, money, estate, chat, library, tools) that link to respective pages, and an admin-only "Patient Data" card when authenticated
+- **Dashboard Page**: Public landing page showing login/register for unauthenticated users; welcome greeting with user avatar, feature navigation cards (money, estate, chat, library, tools) that link to respective pages
 
 ## Tech Stack
 
@@ -140,7 +124,7 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 - **PDF Generation**: PDFKit
 - **Frontend**: Vue 3 SPA with Vite, Pinia store, Vue Router
 - **Testing**: Jest + Supertest (backend), Vitest (frontend)
-- **i18n**: vue-i18n v10 — all views (Dashboard, Health Monitor, Money, Estate, Chat, Library) fully internationalized with reactive language switching across 5 locales
+- **i18n**: vue-i18n v10 — all views (Dashboard, Money, Estate, Chat, Library) fully internationalized with reactive language switching across 5 locales
 - **PWA**: vite-plugin-pwa (Workbox)
 - **Security**: Helmet.js
 
@@ -155,9 +139,6 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 │   ├── User.js                  # User accounts (username, email, password, phone, role)
 │   ├── TwoFactorCode.js         # 2FA codes (code, expires_at, used, channel)
 │   ├── Identity.js              # Patient identity (nik, name, height, birthplace, birthdate, address, gender)
-│   ├── BMI.js                   # BMI records (weight, age, result, status current/past)
-│   ├── BloodSugar.js            # Blood sugar records (age, result, conclusion, status)
-│   ├── VitalSigns.js            # Vital signs (BP, HR, temp, SpO2, resp rate, status)
 │   ├── Expense.js               # Expense records (amount, category, description, date)
 │   ├── Saving.js                # Saving records (amount, category, description, date)
 │   ├── Estate.js                # Palm oil estates (width, length)
@@ -172,16 +153,11 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 │   └── Category.js              # Spending/saving categories (name, type [spending/saving], unique name+type)
 ├── controllers/
 │   ├── authController.js        # Register, Login, 2FA
-│   ├── bmiController.js         # BMI CRUD, list, history
-│   ├── bloodSugarController.js  # Blood sugar CRUD, history
-│   ├── vitalSignsController.js  # Vital signs CRUD, history, list
 │   ├── identityController.js    # Identity CRUD with user validation and email notification
 │   ├── moneyController.js       # Expense/Saving CRUD, chart, summary, category breakdown
 │   ├── categoryController.js    # Category CRUD (spending/saving, duplicate name prevention)
-│   ├── reportController.js      # PDF export
 │   ├── healthController.js      # System health checks (DB, memory, CPU, uptime)
 │   ├── healthTrafficController.js # API traffic stats (total requests, avg response, status/method breakdown, hourly, recent)
-│   ├── patientHealthController.js # Patient risk scoring, trends, alerts, population stats
 │   ├── estateController.js      # Estate CRUD, tree CRUD, stats, drone plan
 │   ├── chatController.js        # Real-time chat (Socket.IO + REST)
 │   ├── sentimentController.js   # Sentiment analysis using VADER (vader-sentiment)
@@ -196,17 +172,12 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 │   └── healthTraffic.js         # Logs all API requests to health_traffic table
 ├── routes/
 │   ├── authRoutes.js
-│   ├── bmiRoutes.js
-│   ├── bloodSugarRoutes.js
-│   ├── vitalSignsRoutes.js
 │   ├── identityRoutes.js
 │   ├── moneyRoutes.js
 │   ├── categoryRoutes.js
-│   ├── reportRoutes.js
 │   ├── adminRoutes.js
 │   ├── healthRoutes.js
 │   ├── healthTrafficRoutes.js
-│   ├── patientHealthRoutes.js
 │   ├── estateRoutes.js
 │   ├── chatRoutes.js
 │   ├── sentimentRoutes.js
@@ -249,13 +220,10 @@ A health monitoring web application with BMI tracking, blood sugar monitoring, v
 │           ├── RegisterView.vue
 │           ├── Verify2FAView.vue
 │           ├── DashboardView.vue
-│           ├── HealthMonitorView.vue
 │           ├── MoneyDashboardView.vue
 │           ├── EstateView.vue
 │           ├── ChatView.vue
 │           ├── LibraryView.vue
-│   ├── ListView.vue             # Admin user/identity list with health detail navigation
-│           ├── HistoryView.vue
 │           ├── ToolsView.vue
 │           └── tools/           # 13 tool Vue components
 ├── .env
@@ -365,33 +333,6 @@ Backend runs at `http://localhost:3000`. Frontend dev server runs at `http://loc
 | POST | `/` | Create identity (admin only, requires valid user account, email notification sent to assigned user) | Yes (admin) |
 | PUT | `/:id` | Update identity | Yes |
 
-### BMI (`/api/bmi`)
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/` | Create BMI record (identity_id optional for non-admin, auto-resolved; weight required) | Yes |
-| PUT | `/:identityId` | Update BMI record | Yes |
-| GET | `/list` | List all patient data with current BMI & sugar | Yes |
-| GET | `/history/:identityId` | BMI history for an identity | Yes |
-
-### Blood Sugar (`/api/bloodsugar`)
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/` | Create blood sugar record (identity_id optional for non-admin, auto-resolved; sugar required) | Yes |
-| PUT | `/:identityId` | Update blood sugar record | Yes |
-| GET | `/history/:identityId` | Blood sugar history for an identity | Yes |
-
-### Vital Signs (`/api/vital-signs`)
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| POST | `/` | Create vital signs record (identity_id optional for non-admin, auto-resolved) | Yes |
-| PUT | `/:identityId` | Update vital signs record | Yes |
-| GET | `/latest/:identityId` | Get latest vital signs with clinical evaluation | Yes |
-| GET | `/list` | List all patients with latest vital signs | Yes |
-| GET | `/history/:identityId` | Vital signs history for an identity | Yes |
-
 ### Money Management (`/api/money`)
 
 | Method | Endpoint | Description | Auth |
@@ -464,15 +405,6 @@ Backend runs at `http://localhost:3000`. Frontend dev server runs at `http://loc
 | GET | `/stats` | Library statistics (totals, overdue, fines, settings, category breakdown) | Yes |
 | POST | `/overdue/update` | Mark overdue borrowings and calculate fines | Yes |
 
-### Reports & Dashboard
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/api/export/pdf/:identityId` | Download PDF report | Yes |
-| GET | `/api/history/:identityId/bmi` | BMI history | Yes |
-| GET | `/api/history/:identityId/bloodsugar` | Blood sugar history | Yes |
-| GET | `/api/history/:identityId/vitalsigns` | Vital signs history | Yes |
-
 ### System Health (`/api/health`) - Traffic logged
 
 | Method | Endpoint | Description | Auth |
@@ -490,125 +422,11 @@ Backend runs at `http://localhost:3000`. Frontend dev server runs at `http://loc
 
 
 
-### Patient Health (`/api/patient-health`)
-
-| Method | Endpoint | Description | Auth |
-|--------|----------|-------------|------|
-| GET | `/risk/:identityId` | Health risk score for a patient | Yes |
-| GET | `/trend/:identityId` | BMI, blood sugar, and vital signs trend analysis | Yes |
-| GET | `/alerts` | List all high-risk patients | Yes |
-| GET | `/population` | BMI, sugar, vital signs, and risk distribution stats | Yes |
-
 ### Admin (`/api/admin`)
 
 | Method | Endpoint | Description | Auth |
 |--------|----------|-------------|------|
 | GET | `/users` | List all registered users | Yes (admin) |
-| GET | `/all-data` | List all patient data with BMI and blood sugar | Yes (admin) |
-
-## BMI Categories
-
-### Adults (18-59) — WHO
-
-| BMI Range | Category |
-|-----------|----------|
-| < 17 | Sangat kurus (Severely underweight) |
-| 17 - 18.5 | Kurus (Underweight) |
-| 18.5 - < 25 | Normal |
-| 25 - 27 | Gemuk (Overweight) |
-| > 27 | Obesitas (Obese) |
-
-### Elderly (>=60)
-
-| BMI Range | Category |
-|-----------|----------|
-| < 22 | Outside normal |
-| 22 - 27 | Normal |
-| > 27 | Outside normal |
-
-### Children (2-17, sex-specific Cole/IOTF cutoffs)
-
-BMI classification uses age- and sex-specific percentile-based thresholds. The evaluation code interpolates Cole cutoffs per year of age for male and female separately. Evaluations return the same Indonesian labels. Falls back to adult WHO categories for age < 2.
-
-## Blood Sugar Thresholds
-
-| Age | Normal Range |
-|-----|-------------|
-| < 50 | 70 - 100 mg/dL |
-| >= 50 | 70 - 110 mg/dL |
-
-## Vital Signs Reference
-
-### Blood Pressure (AHA Classification, 13+ years)
-
-| Category | Systolic (mmHg) | Diastolic (mmHg) |
-|----------|-----------------|-------------------|
-| Low (Hypotension) | < 90 | < 60 |
-| Normal | 90-120 | 60-80 |
-| Elevated | 121-129 | < 80 |
-| High Stage 1 | 130-139 | 80-89 |
-| High Stage 2 | 140-180 | 90-120 |
-| Crisis | > 180 | > 120 |
-
-**Children 1-12 yrs** use PALS hypotensive thresholds: systolic < 70 (age 1-10) or < 90 (age 11-12) flagged as Low; otherwise Normal.
-
-### Heart Rate (bpm)
-
-| Age | Normal Range |
-|-----|-------------|
-| Infant (< 1 yr) | 100 - 160 |
-| Child (< 12 yrs) | 70 - 120 |
-| Adult (male) | 60 - 100 |
-| Adult (female) | 60 - 105 |
-
-### Body Temperature
-
-| Range | Status |
-|-------|--------|
-| < 35.0C | Hypothermia |
-| 36.1 - 37.2C | Normal |
-| 37.3 - 38.0C | Mild fever |
-| 38.1 - 39.0C | Fever |
-| > 39.0C | High fever |
-
-### SpO2 (Oxygen Saturation)
-
-| Range | Status |
-|-------|--------|
-| < 90% | Critical |
-| 90-94% | Low |
-| 95-100% | Normal |
-
-### Respiratory Rate (breaths/min)
-
-| Age | Normal Range |
-|-----|-------------|
-| Infant (< 1 yr) | 30 - 60 |
-| Child (< 12 yrs) | 18 - 30 |
-| Adult (13-64) | 12 - 20 |
-| Elderly (>= 65) | 12 - 24 |
-
-## Health Risk Scoring
-
-Risk score is calculated from combined BMI, blood sugar, vital signs, and age factors:
-
-| Factor | Points |
-|--------|--------|
-| BMI: Sangat kurus | +3 |
-| BMI: Kurus | +1 |
-| BMI: Gemuk | +2 |
-| BMI: Obesitas | +4 |
-| Blood sugar: Rendah | +2 |
-| Blood sugar: Tinggi | +3 |
-| Vital signs: abnormal reading | +2 |
-| Age >= 50 | +1 |
-| Age >= 65 | +1 |
-
-| Total Score | Risk Level |
-|-------------|------------|
-| 0 - 2 | rendah (low) |
-| 3 - 4 | sedang (medium) |
-| 5+ | tinggi (high) |
 
 ## Estate Management Rules
 
@@ -637,15 +455,12 @@ Risk score is calculated from combined BMI, blood sugar, vital signs, and age fa
 | `/login` | LoginView | Public | Login with username/email + password |
 | `/register` | RegisterView | Public | Registration with patient identity |
 | `/verify-2fa` | Verify2FAView | Public | 2FA verification (email or WhatsApp) |
-| `/` | DashboardView | Public | Landing page / main hub. Welcome greeting with avatar, feature navigation cards (health, money, estate, chat, library, tools); admin-only "Patient Data" card when authenticated |
+| `/` | DashboardView | Public | Landing page / main hub. Welcome greeting with avatar, feature navigation cards (money, estate, chat, library, tools) |
 | `/profile` | ProfileView | Auth | User profile: view identity cards; per-card edit form with live input validation (name required, NIK 1-20 digits, height 1-300 cm, birthdate not future); change password with live strength checklist + progress bar + confirm-match validation; logout redirect |
-| `/health` | HealthMonitorView | Auth | Record vitals, BMI, and blood sugar via separate input cards with previous data labels; click metric cards to toggle history sections; admin API traffic dashboard; accepts `?identity=` query param |
 | `/money` | MoneyDashboardView | Auth | Expense/saving CRUD, category breakdowns, trend charts |
 | `/estate` | EstateView | Auth | Estate CRUD, tree planting, canvas visualization, drone plans |
 | `/chat` | ChatView | Auth | Real-time chat rooms, messaging, online users |
 | `/library` | LibraryView | Auth | Book catalog, search/filter, borrowing, return, fine, statistics, admin settings |
-| `/list` | ListView | Admin Only | Searchable list of all users and their identities with "Health Monitor" navigation link to `/health?identity={id}` |
-| `/history/:id` | HistoryView | Auth | Patient BMI, blood sugar, and vital signs history (non-admin sees own patients only; admin sees all) |
 | `/tools` | ToolsView | Auth | Navigation hub for games, math, and NER tools with translated category titles |
 
 ## Testing

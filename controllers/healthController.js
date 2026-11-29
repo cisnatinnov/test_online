@@ -57,21 +57,13 @@ exports.getLive = (req, res) => {
 
 exports.getStats = async (req, res) => {
   try {
-    const { Identity, BMI, BloodSugar, User } = require('../models');
+    const { User } = require('../models');
 
-    const [totalUsers, totalPatients, totalBmiRecords, totalSugarRecords] = await Promise.all([
-      User.count(),
-      Identity.count(),
-      BMI.count(),
-      BloodSugar.count(),
-    ]);
+    const totalUsers = await User.count();
 
     return apiResponse(res, {
       data: {
         users: totalUsers,
-        patients: totalPatients,
-        bmiRecords: totalBmiRecords,
-        bloodSugarRecords: totalSugarRecords,
         uptime: Math.floor((Date.now() - appStartTime) / 1000),
         nodeVersion: process.version,
         platform: process.platform,

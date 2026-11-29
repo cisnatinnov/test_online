@@ -32,7 +32,7 @@
 1. **Register** (username, email, password + optional identity data)
 2. **Login** (username/email + password)
 3. **2FA Verification** (email or WhatsApp channel)
-4. **Dashboard** (public landing page) with sidebar navigation (Home, profile, health, money, estate, chat, library, categories, tools, language, logout) and welcome feature cards linking to each page; admin-only Patient Data card
+4. **Dashboard** (public landing page) with sidebar navigation (Home, profile, money, estate, chat, library, categories, tools, language, logout) and welcome feature cards linking to each page
 5. **Profile** (via `/profile` ProfileView):
    - a. View identity cards (name, NIK, height, birthplace, birthdate, address, gender); per-card edit form with live input validation (name required, NIK 1-20 digits, height 1-300 cm, birthdate not in the future); save blocked while errors exist; `PUT /api/identities/:id` re-validates the same rules server-side
    - b. Change password with live per-field validation (required fields, full password rules checklist + strength bar, confirm-match, new password must differ from current); logout redirect after success (password invalidated on all sessions)
@@ -123,10 +123,10 @@ Both client-side (ProfileView form) and server-side (`identityController.updateI
 ## Architecture
 
 - **ORM**: Sequelize (no raw queries)
-- **Controllers**: Separate controller per feature (auth, bmi, bloodSugar, vitalSigns, identity, money, category, report, health, healthTraffic, patientHealth, estate, chat, library, admin)
+- **Controllers**: Separate controller per feature (auth, identity, money, category, health, healthTraffic, estate, chat, library, admin)
 - **Middlewares**: authenticate (JWT, returns 401 for expired tokens, 403 for invalid), authorize (role-based), apiResponse (standardized response), mailTransporter (nodemailer), rateLimiter (express-rate-limit), healthTraffic (request logging)
 - **Models**: User, TwoFactorCode, Identity, BMI, BloodSugar, VitalSigns, Expense, Saving, Category, Estate, Tree, ChatRoom, ChatMessage, ChatParticipant, Book, Borrowing, LibrarySetting, HealthTraffic
-- **Routes**: Separate route file per feature (auth, bmi, bloodSugar, vitalSigns, identity, money, category, report, admin, health, healthTraffic, patientHealth, estate, chat, library)
+- **Routes**: Separate route file per feature (auth, identity, money, category, admin, health, healthTraffic, estate, chat, library)
 - **Frontend**: Vue 3 SPA with Vite, Pinia store (auth with JWT expiry check and storage sync), Vue Router (route guard validates token expiry), Axios API client (auto-logout on 401/403)
   - Runs on `:5173` during development (Vite dev server)
   - Vite proxies `/api` requests to `:3000` backend
@@ -155,16 +155,13 @@ Both client-side (ProfileView form) and server-side (`identityController.updateI
 | `/login` | Public | LoginView | Login with username/email + password, real-time email format validation |
 | `/register` | Public | RegisterView | Registration with patient identity, real-time email & password validation with strength progress bar |
 | `/verify-2fa` | Public | Verify2FAView | 2FA verification (email or WhatsApp) |
-| `/` | Public | DashboardView | Landing page / main hub. Welcome greeting with avatar, feature navigation cards (health, money, estate, chat, library, tools); admin-only Patient Data card when authenticated |
+| `/` | Public | DashboardView | Landing page / main hub. Welcome greeting with avatar, feature navigation cards (money, estate, chat, library, tools) when authenticated |
 | `/profile` | Auth | ProfileView | User profile: view and edit identity info (name, NIK, height, birthplace, birthdate, address, gender); change password with logout redirect |
-| `/health` | Auth | HealthMonitorView | Health monitoring: record vitals + weight, BMI display, color-coded metrics, click metric cards to toggle history sections, admin API traffic dashboard. Supports `?identity=` query param for direct patient navigation |
 | `/money` | Auth | MoneyDashboardView | Money management: expense/saving CRUD, category breakdowns, trend charts |
 | `/estate` | Auth | EstateView | Estate management: create estates, plant trees, canvas visualization, stats, drone plans |
 | `/chat` | Auth | ChatView | Real-time chat: rooms, messaging, online users, typing indicators |
 | `/library` | Auth | LibraryView | Library management: book catalog, search/filter, borrowing, return, fine display, statistics, admin settings panel |
 | `/categories` | Auth | CategoriesView | Category management: spending/saving category CRUD with duplicate prevention |
-| `/list` | Admin Only | ListView | Searchable list of all users and their identities with "Health Monitor" link to `/health?identity={id}` |
-| `/history/:id` | Auth | HistoryView | Patient BMI, blood sugar, and vital signs history (non-admin sees own patients only; admin sees all) |
 | `/tools` | Auth | ToolsView | Navigation hub for games, math tools, and NER tools with translated category titles |
 
 ### Interactive Tools (Vue SPA - `client/src/views/tools/`)
@@ -190,29 +187,18 @@ All tools are routed via Vue Router under `/tools/*`:
 - `Text Summarizer` (`/tools/text-summarizer`) - Extractive text summarizer with adjustable ratio (10%/20%/30%), sentence scoring, visual highlighting
 - `Sentiment Analysis` (`/tools/sentiment-analysis`) - VADER-based sentiment analysis with positive/negative/neutral scoring, visual meter, word-level coloring
 
-## Health Monitoring Endpoints
+## System Health Endpoints
+
+Patient health monitoring now runs in [Hospital Information System](hospital-information-system/README.md).
 
 ### System Health (`/api/health` - traffic logged)
 - `GET /` - Full health check: DB connectivity + latency, memory (RSS, heap), CPU usage, server/process uptime (no auth required)
 - `GET /ready` - Readiness probe: verifies database is reachable (no auth required)
 - `GET /live` - Liveness probe: confirms process is alive (no auth required)
-- `GET /stats` - Aggregate stats: total users, patients, BMI records, blood sugar records, uptime, Node version, platform (auth required)
+- `GET /stats` - Aggregate stats: total users, uptime, Node version, platform (auth required)
 
 ### Health Traffic (`/api/health-traffic` - admin only)
 - `GET /stats?period=24h` - API traffic stats with period filtering (1h, 24h, 7d, 30d): total requests, avg response time, status breakdown, method breakdown, hourly traffic, 50 most recent requests with user info
-
-### Vital Signs (`/api/vital-signs` - auth required, data isolation)
-- `POST /` - Create vital signs record (BP, heart rate, temp, SpO2, respiratory rate), marks previous as past; identity_id auto-resolved for non-admin users; response includes patient age + gender
-- `PUT /:identityId` - Update vital signs record; response includes patient age + gender
-- `GET /latest/:identityId` - Get latest vital signs with clinical evaluation; response includes patient age + gender
-- `GET /list` - List all patients with latest vital signs and evaluation; each entry includes patient age + gender
-- `GET /history/:identityId` - Vital signs history (ownership verified; admin sees all); each row includes `status` (current/past), server-side `evaluation` (BP, HR, RR, temp, SpO2), and `identity.age` + `identity.gender`
-
-### Patient Health (`/api/patient-health` - auth required)
-- `GET /risk/:identityId` - Composite health risk score (0-10) from BMI, blood sugar, vital signs, and age. Levels: rendah (0-2), sedang (3-4), tinggi (5+)
-- `GET /trend/:identityId` - BMI, blood sugar, and vital signs trend analysis with direction tracking
-- `GET /alerts` - Lists all patients with tinggi (high) risk level
-- `GET /population` - Population-wide BMI, blood sugar, vital signs, and risk distribution
 
 ## Estate Management Endpoints
 
@@ -300,66 +286,3 @@ All tools are routed via Vue Router under `/tools/*`:
 6. If `max_distance` provided:
    - If >= sum_distance: report last tree as landing point
    - If < sum_distance: calculate exact forced landing point along the current segment
-
-## Vital Signs Evaluation
-
-### Blood Pressure
-
-**Children (1-12 yrs, PALS hypotensive threshold)**
-- Hypotensive: systolic < 70 (age 1-10) or systolic < 90 (age 11-12)
-- Normal: systolic >= threshold and not hypotensive
-
-**Adults (13-59) and Elderly (>=60) — AHA**
-- Low: systolic < 90 or diastolic < 60
-- Normal: systolic 90-120 and diastolic 60-80
-- Elevated: systolic 121-129 and diastolic < 80
-- High Stage 1: systolic 130-139 or diastolic 80-89
-- High Stage 2: systolic 140-180 or diastolic 90-120
-- Crisis: systolic > 180 or diastolic > 120
-
-### Heart Rate
-- Infant (<1yr): 100-160 bpm
-- Child (<12yrs): 70-120 bpm
-- Adult male: 60-100 bpm
-- Adult female: 60-105 bpm
-
-### Body Temperature
-- Hypothermia: < 35.0C
-- Normal: 36.1-37.2C
-- Mild fever: 37.3-38.0C
-- Fever: 38.1-39.0C
-- High fever: > 39.0C
-
-### SpO2
-- Critical: < 90%
-- Low: 90-94%
-- Normal: 95-100%
-
-### Respiratory Rate
-- Infant (<1yr): 30-60 /min
-- Child (<12yrs): 18-30 /min
-- Adult (13-64): 12-20 /min
-- Elderly (>=65): 12-24 /min
-
-### BMI Categories
-
-**Adults (18-59)**
-- Sangat kurus: < 17
-- Kurus: 17 - 18.5
-- Normal: 18.5 - < 25
-- Gemuk: 25 - 27
-- Obesitas: > 27
-
-**Elderly (>=60)**
-- Normal: 22 - 27
-- Outside normal: < 22 or > 27
-
-**Children (2-17, sex-specific percentiles — Cole/IOTF)**
-- Male — Sangat kurus: BMI < 17.0 (age 16-17) / < 16.5 (age 14-15) / < 16.0 (age 12-13) / < 15.5 (age 10-11) / < 15.0 (age 8-9) / < 14.5 (age 6-7) / < 14.0 (age 4-5) / < 13.5 (age 2-3)
-- Female — Sangat kurus: BMI < 16.5 (age 16-17) / < 16.0 (age 14-15) / < 15.5 (age 12-13) / < 15.0 (age 10-11) / < 14.5 (age 8-9) / < 14.0 (age 6-7) / < 13.5 (age 4-5) / < 13.0 (age 2-3)
-- Kurus / Normal / Gemuk / Obesitas thresholds similarly use sex-specific Cole cutoffs per age band; pediatric results returned with the same Indonesian labels
-- Falls back to adult WHO categories if age < 2
-
-### Blood Sugar Thresholds
-- Age < 50: Normal is 70-100 mg/dL (sex-independent)
-- Age >= 50: Normal is 70-110 mg/dL (sex-independent)

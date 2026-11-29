@@ -11,23 +11,14 @@ const { Server } = require('socket.io');
 const { sequelize, User } = require('./models');
 const { errorHandler } = require('./middlewares/apiResponse');
 const { apiLimiter, authLimiter } = require('./middlewares/rateLimiter');
-const authenticateToken = require('./middlewares/authenticate');
-const bmiController = require('./controllers/bmiController');
-const bloodSugarController = require('./controllers/bloodSugarController');
-const vitalSignsController = require('./controllers/vitalSignsController');
 const chatController = require('./controllers/chatController');
 const estateController = require('./controllers/estateController');
 
 const authRoutes = require('./routes/authRoutes');
-const bmiRoutes = require('./routes/bmiRoutes');
-const bloodSugarRoutes = require('./routes/bloodSugarRoutes');
 const identityRoutes = require('./routes/identityRoutes');
-const reportRoutes = require('./routes/reportRoutes');
 const moneyRoutes = require('./routes/moneyRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const healthRoutes = require('./routes/healthRoutes');
-const patientHealthRoutes = require('./routes/patientHealthRoutes');
-const vitalSignsRoutes = require('./routes/vitalSignsRoutes');
 const estateRoutes = require('./routes/estateRoutes');
 const chatRoutes = require('./routes/chatRoutes');
 const libraryRoutes = require('./routes/libraryRoutes');
@@ -73,25 +64,16 @@ if (fs.existsSync(clientDist)) {
 
 app.use('/api', healthTrafficMiddleware);
 app.use('/api/auth', authLimiter, authRoutes);
-app.use('/api/bmi', apiLimiter, bmiRoutes);
-app.use('/api/bloodsugar', apiLimiter, bloodSugarRoutes);
 app.use('/api/identities', apiLimiter, identityRoutes);
-app.use('/api/export', apiLimiter, reportRoutes);
 app.use('/api/money', apiLimiter, moneyRoutes);
 app.use('/api/admin', apiLimiter, adminRoutes);
 app.use('/api/health', apiLimiter, healthRoutes);
-app.use('/api/patient-health', apiLimiter, patientHealthRoutes);
 app.use('/api/health-traffic', apiLimiter, healthTrafficRoutes);
-app.use('/api/vital-signs', apiLimiter, vitalSignsRoutes);
 app.use('/api/estate', apiLimiter, estateRoutes);
 app.use('/api/chat', apiLimiter, chatRoutes);
 app.use('/api/library', apiLimiter, libraryRoutes);
 app.use('/api/categories', apiLimiter, categoryRoutes);
 app.use('/api/assistant', assistantRoutes);
-
-app.get('/api/history/:identityId/bmi', authenticateToken, bmiController.getHistoryBMI);
-app.get('/api/history/:identityId/bloodsugar', authenticateToken, bloodSugarController.getHistoryBloodSugar);
-app.get('/api/history/:identityId/vitalsigns', authenticateToken, vitalSignsController.getHistoryVitalSigns);
 
 app.get('*', (req, res, next) => {
   if (req.path.startsWith('/api/')) return next();

@@ -105,42 +105,6 @@ async function main() {
   r = await req('PUT', `/identities/${patId}`, { height: 180 }, adminToken);
   ok('Update identity', r.status === 200);
 
-  console.log('\n=== 4. BMI ===');
-  r = await req('POST', '/bmi', { identity_id: patId, weight: 75 }, adminToken);
-  ok('Create BMI record', r.status === 201 || r.status === 200);
-  r = await req('GET', `/bmi/history/${patId}`, null, adminToken);
-  ok('BMI history', Array.isArray(r.data.data));
-  r = await req('GET', '/bmi/list', null, adminToken);
-  ok('BMI list', r.data.data !== undefined);
-  r = await req('GET', '/bmi/summary', null, adminToken);
-  ok('BMI summary', r.data.data !== undefined);
-
-  console.log('\n=== 5. BLOOD SUGAR ===');
-  r = await req('POST', '/bloodsugar', { identity_id: patId, sugar: 95 }, adminToken);
-  ok('Create blood sugar', r.status === 201 || r.status === 200);
-  r = await req('GET', `/bloodsugar/history/${patId}`, null, adminToken);
-  ok('Blood sugar history', r.data.data !== undefined);
-
-  console.log('\n=== 6. VITAL SIGNS ===');
-  r = await req('POST', '/vital-signs', { identity_id: patId, systolic: 120, diastolic: 80, heart_rate: 72, temperature: 36.5, spo2: 98, respiratory_rate: 16 }, adminToken);
-  ok('Create vital signs', r.status === 201 || r.status === 200);
-  r = await req('GET', `/vital-signs/latest/${patId}`, null, adminToken);
-  ok('Latest vital signs', r.data.data?.vitalSigns?.systolic != null);
-  r = await req('GET', `/vital-signs/history/${patId}`, null, adminToken);
-  ok('Vital signs history', r.data.data !== undefined);
-  r = await req('GET', '/vital-signs/list', null, adminToken);
-  ok('Vital signs list', r.data.data !== undefined);
-
-  console.log('\n=== 7. PATIENT HEALTH ===');
-  r = await req('GET', `/patient-health/risk/${patId}`, null, adminToken);
-  ok('Health risk score', r.data.data?.riskLevel !== undefined);
-  r = await req('GET', `/patient-health/trend/${patId}`, null, adminToken);
-  ok('Health trend', r.data.data !== undefined);
-  r = await req('GET', '/patient-health/alerts', null, adminToken);
-  ok('Health alerts', Array.isArray(r.data.data));
-  r = await req('GET', '/patient-health/population', null, adminToken);
-  ok('Population stats', r.data.data !== undefined);
-
   console.log('\n=== 8. MONEY MANAGEMENT ===');
   r = await req('POST', '/money/expense', { amount: 50000, category: 'Makanan', description: 'Test lunch' }, userToken);
   ok('Create expense', r.status === 201);

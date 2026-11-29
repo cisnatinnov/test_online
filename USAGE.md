@@ -1,6 +1,6 @@
 # PEAS - User Guide
 
-Step-by-step guide for using the BMI health monitoring application with Vue 3 frontend.
+Step-by-step guide for using PEAS and its Vue frontend.
 
 ## Table of Contents
 
@@ -9,12 +9,10 @@ Step-by-step guide for using the BMI health monitoring application with Vue 3 fr
 3. [Login & 2FA](#login--2fa)
 4. [Dashboard](#dashboard)
 5. [Profile](#profile)
-6. [Health Monitor](#health-monitor)
    - [Recording Vitals & BMI](#recording-vitals--bmi)
    - [Viewing Health Metrics](#viewing-health-metrics)
    - [Health History](#health-history)
    - [API Traffic Dashboard](#api-traffic-dashboard)
-6. [Blood Sugar Check](#blood-sugar-check)
 7. [Money Management](#money-management)
    - [Expenses & Savings](#expenses--savings)
    - [Category Breakdown](#category-breakdown)
@@ -38,11 +36,6 @@ Step-by-step guide for using the BMI health monitoring application with Vue 3 fr
     - [Library Statistics](#library-statistics)
     - [Fine & Duration Settings (Admin)](#fine--duration-settings-admin)
     - [Auto-refresh & Cleanup](#auto-refresh--cleanup)
-12. [Health Risk Assessment](#health-risk-assessment)
-12. [Health Trends](#health-trends)
-13. [Health Alerts](#health-alerts)
-14. [Population Statistics](#population-statistics)
-15. [PDF Export](#pdf-export)
 16. [History & Summary](#history--summary)
 17. [Admin Features](#admin-features)
 18. [System Health Monitoring](#system-health-monitoring)
@@ -56,6 +49,8 @@ Step-by-step guide for using the BMI health monitoring application with Vue 3 fr
 ---
 
 ## Getting Started
+
+Patient health monitoring now runs in [Hospital Information System](hospital-information-system/README.md).
 
 1. Ensure Node.js v18+ and PostgreSQL are installed.
 2. Install dependencies and configure `.env`:
@@ -152,11 +147,10 @@ The dashboard is the landing page (`/`) and the main screen after login. For **u
 
 For **authenticated users**, it shows:
 
-- **Sidebar navigation** to all features (Home, Profile, Health, Money, Estate, Chat, Library, Categories, Tools, Language, Logout)
+- **Sidebar navigation** to all features (Home, Profile, Money, Estate, Chat, Library, Categories, Tools, Language, Logout)
 - **Welcome greeting** with the user's avatar/initial displayed prominently
 - **Feature navigation cards** that link directly to each feature page:
-  - Health Monitor, Money Management, Estate Management, Chat, Library, Tools
-- **Patient Data card** (admin only) - links to the Patient Data List page (`/list`) for browsing all users and their identities
+  - Money Management, Estate Management, Chat, Library, Tools
 - Each card has an icon, title, and brief description; click to navigate to the corresponding page
 
 ---
@@ -179,82 +173,6 @@ View and edit your identity information and change your password.
    - **Confirm New Password** — required, must match the new password; also checked against current password to prevent reuse
    - All three fields validate on input and on blur; save is blocked while any error is visible
    - After successful change, you are logged out and redirected to `/login` (all sessions invalidated)
-
----
-
-## Health Monitor
-
-**Page:** `/health`
-
-The Health Monitor is the primary health recording interface. It combines vital signs recording with BMI tracking in a single view, plus system health checks and API traffic monitoring (admin only).
-
-Non-admin users see only their own patients' data. Admin users can see all patients.
-
-### Recording Vitals & BMI
-
-**Sidebar cards** on the left side. Each input type has its own card with a submit button and shows the most recent recorded value with a color-coded label:
-
-- **BMI Card**: Enter weight (kg) and click "Save BMI". Shows last recorded BMI value with status label.
-- **Blood Sugar Card**: Enter blood sugar (mg/dL) and click "Save Blood Sugar". Shows last recorded value with status label.
-- **Vital Signs Card**: Enter BP, heart rate, temperature, SpO2, and respiratory rate in a grid, then click "Save Vital Signs". Shows last recorded vitals with colored status dots.
-
-**Patient selection**: Admin users see a patient dropdown to select which patient to record data for. Non-admin users have their patient auto-selected (no dropdown shown). Non-admin users do not need to provide `identity_id` — it is automatically resolved from their own identity record.
-
-### Viewing Health Metrics
-
-**Main content area** on the right:
-
-- **Patient Chip**: Shows the selected patient's name, age, and gender above the metric cards
-- **Metric Cards**: Color-coded cards for each recorded vital sign:
-  - **Green** = Normal
-  - **Orange** = Low / Underweight
-  - **Red** = High / Overweight / Risk
-- **BMI Card**: Shows calculated BMI value, unit (kg/m2), and status
-  - Normal: Green
-  - Underweight (Kurus / Sangat kurus): Orange
-  - Overweight (Gemuk / Obesitas): Red
-- **Blood Sugar Card**: Shows the latest value with colored conclusion label (Rendah/Normal/Tinggi); the conclusion is translated to the selected language
-- **Overall Status Badge**: "All Normal" (green) or "Abnormal Detected" (red)
-
-### Health History
-
-History sections are **hidden by default**. Click on the corresponding **metric card** (BMI, Blood Sugar, or Vital Signs) to toggle its history table open/closed. A chevron icon on the card hints at the expandable behavior.
-
-Each history table shows the last 10 readings:
-
-**BMI History**: Shows date, weight (kg), BMI value, and category status (color-coded). The category label is translated to the selected language.
-
-**Blood Sugar History**: Shows date, blood sugar (mg/dL), conclusion (color-coded), and description sub-line. The conclusion and description are translated to the selected language.
-
-**Vital Signs History**: Shows date, BP with status flag, heart rate (HR), temperature (Temp), SpO2, and respiratory rate (Resp) with abbreviation labels and color-coded status badges (Low/Normal/High) on each data cell. A **Status** badge column distinguishes current (highlighted row) from past readings. Every row is evaluated server-side using the patient's age and gender, so badges reflect age/gender-appropriate thresholds (e.g., pediatric PALS for BP, wider female HR band, elderly RR band).
-
-### API Traffic Dashboard
-
-Admin users can view API traffic statistics for the health monitoring system:
-
-- **Period Selector**: Filter by 1h, 24h, 7d, or 30d
-- **KPI Cards**: Total requests, average response time, 200 OK count, error count
-- **Method Breakdown**: Number of GET, POST, PUT, DELETE requests
-- **Hourly Traffic Chart**: Bar chart showing request volume per hour
-- **Recent Requests Table**: Last 50 requests with method, path, status, response time, user, and timestamp
-
----
-
-## Blood Sugar Check
-
-Blood sugar can also be recorded and tracked. The evaluation uses age-based thresholds (sex-independent; thresholds are identical for male and female patients):
-
-| Age | Normal Range |
-|-----|-------------|
-| < 50 years | 70 - 100 mg/dL |
-| >= 50 years | 70 - 110 mg/dL |
-
-Results:
-- **Rendah** (Low) - below 70 mg/dL
-- **Normal** - within the age-appropriate range
-- **Tinggi** (High) - above the threshold
-
-The conclusion and description labels follow the selected UI language (translated client-side from canonical Indonesian strings).
 
 ---
 
@@ -526,96 +444,6 @@ A **preview table** shows example fine calculations based on the current setting
 
 ---
 
-## Health Risk Assessment
-
-Assess a patient's combined health risk from BMI, blood sugar, vital signs, and age.
-
-**Endpoint:** `GET /api/patient-health/risk/:identityId` (requires login)
-
-### Risk Scoring
-
-| Factor | Points |
-|--------|--------|
-| BMI: Sangat kurus | +3 |
-| BMI: Kurus | +1 |
-| BMI: Gemuk | +2 |
-| BMI: Obesitas | +4 |
-| Blood sugar: Rendah | +2 |
-| Blood sugar: Tinggi | +3 |
-| Age >= 50 | +1 |
-| Age >= 65 | +1 |
-
-| Score | Risk Level |
-|-------|------------|
-| 0 - 2 | rendah (low) |
-| 3 - 4 | sedang (medium) |
-| 5+ | tinggi (high) |
-
----
-
-## Health Trends
-
-Track how a patient's BMI and blood sugar change over time.
-
-**Endpoint:** `GET /api/patient-health/trend/:identityId` (requires login)
-
-**Trend directions:**
-
-| Metric | Directions |
-|--------|-----------|
-| BMI | `increasing` / `decreasing` / `stable` |
-| Blood Sugar | `worsening` / `improving` / `stable` |
-
-> A change of more than 1 BMI point or a category shift counts as a direction change.
-
----
-
-## Health Alerts
-
-Get a list of all patients flagged as high risk.
-
-**Endpoint:** `GET /api/patient-health/alerts` (requires login)
-
-> Only patients with risk level "tinggi" (score >= 5) appear in the alerts list.
-
----
-
-## Population Statistics
-
-View aggregate health statistics across all patients.
-
-**Endpoint:** `GET /api/patient-health/population` (requires login)
-
-Returns BMI distribution, blood sugar distribution, and risk distribution across all patients.
-
----
-
-## PDF Export
-
-From the patient data list page, click the **"PDF"** button next to a patient.
-
-A PDF report will be downloaded containing:
-- **Laporan Hasil Pemeriksaan** (Examination Report)
-- **Data Pasien** - name, NIK, birthplace, birthdate, address, height
-- **Hasil IMT** - BMI score and category
-- **Hasil Gula Darah** - blood sugar criteria and description
-
----
-
-## History
-
-**Page:** `/history/:id` (requires login)
-
-Non-admin users can only view their own patients' data. Admin can view all patients.
-
-- View historical BMI, blood sugar, and vital signs records for a specific patient
-- Age is computed from the patient's identity birthdate at query time
-- **Ownership verified**: non-admin users can only access history for identities they own; admin can access all
-- BMI result labels and blood sugar conclusion/description labels are translated to the selected UI language (stored as Indonesian, translated client-side)
-- Blood sugar history includes a description sub-line explaining the conclusion (e.g., "Gula Darah Anda Rendah")
-
----
-
 ## Admin Features
 
 Admin users can access all data regardless of ownership.
@@ -625,7 +453,6 @@ Admin users can access all data regardless of ownership.
 | Endpoint | Description |
 |----------|-------------|
 | `GET /api/admin/users` | List all registered users |
-| `GET /api/admin/all-data` | List all patient data with BMI and blood sugar |
 
 ### Admin Login
 
@@ -647,29 +474,9 @@ ADMIN_PASSWORD=Admin@123
 - Admin can **mark overdue borrowings** and trigger fine calculation
 - Admin can **configure library settings**: borrow duration, fine per day, overdue tolerance days
 
-### Admin Health Monitor Features
-
-- Admin can **view API traffic dashboard** with request logs, hourly charts, and status breakdowns
-- Admin can **filter traffic by period** (1h, 24h, 7d, 30d)
-- Admin can **create identities for any user** via `POST /api/identities` with `id_user` body param (email notification sent to the assigned user)
-- Admin can **view all patients** in the Health Monitor; non-admin users see only their own patients
-- Admin can **navigate directly to any patient's health data** using the `?identity=` query parameter on the Health Monitor page
-
-### Admin Patient Data List
-
-**Page:** `/list` (admin only)
-
-The Patient Data List shows a searchable table of all registered users and their associated patient identities:
-
-- **Search** by user ID or identity name to filter results
-- Each row shows a user (ID, username, email) and all their identities (name, NIK, height, birthplace, birthdate, address, gender)
-- Click **"Health Monitor"** button on any identity row to navigate directly to that patient's health data at `/health?identity={id}`
-
----
-
 ## System Health Monitoring
 
-These endpoints are used by the Health Monitor page (admin only) and are useful for monitoring tools, load balancers, and DevOps.
+Monitoring tools and load balancers can use these endpoints to check the PEAS service.
 
 ### Full Health Check
 
@@ -700,7 +507,7 @@ Always returns `{ status: "alive" }` with HTTP 200.
 
 **Endpoint:** `GET /api/health/stats` (requires login)
 
-Returns aggregate counts: total users, patients, BMI records, blood sugar records, uptime, Node version, platform.
+Returns aggregate counts: total users, uptime, Node version, platform.
 
 ### API Traffic Stats (Admin Only)
 
@@ -748,7 +555,7 @@ All list endpoints support pagination with consistent query parameters.
 
 ```
 GET /api/money/expense?page=1&limit=50
-GET /api/bmi/list?page=2&limit=10
+GET /api/identities?page=2&limit=10
 GET /api/identities?page=1&limit=5
 ```
 
@@ -822,16 +629,11 @@ The app supports 5 languages:
 | pt | Portugues |
 
 ### Changing Language
-1. The **language switcher** is available on every page (dashboard, login, register, health monitor, etc.)
+1. The **language switcher** is available on every page (dashboard, login, register, and feature pages)
 2. Click a language code button to switch languages
 3. The language changes immediately
 4. Your preference is saved in localStorage and persists across sessions
 5. Default language is English (UK) (en-GB)
-
-### Health Label Translation
-Health evaluation labels — BMI status categories (Sangat kurus / Kurus / Normal / Gemuk / Obesitas), blood sugar conclusions (Rendah / Normal / Tinggi), and blood sugar descriptions (e.g., "Gula Darah Anda Rendah") — are stored as canonical Indonesian strings in the database and translated client-side to the selected language. Switching the UI language instantly translates all displayed health labels across the Health Monitor and History pages. If a label value is unrecognized, the raw database string is shown as a fallback.
-
----
 
 ## Session Management
 
@@ -910,7 +712,6 @@ All tool pages include **Back** (returns to `/tools`) and **Home** (returns to `
 | Chat messages not appearing | Ensure Socket.IO connection is established; check that you've joined a room |
 | Library book shows 0 available | All copies are currently borrowed; wait for returns or add more copies |
 | Fine seems incorrect | Check the tolerance days setting (default: 1 day); first overdue day is free; fine starts from day 2 |
-| Cannot see patient in Health page | Non-admin users can only see their own patient data; admin can see all patients |
 | Settings tab not visible | Only admin users see the Pengaturan tab in Library Management |
 | App not installing as PWA | Ensure you're using a supported browser (Chrome/Edge on Android, Safari on iOS). The app must be served over HTTPS in production. |
 | Language not changing | Clear localStorage and refresh the page. |

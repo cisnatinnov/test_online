@@ -15,7 +15,7 @@ export default defineConfig({
       manifest: {
         name: 'PEAS - Personal Everyday Assistant System',
         short_name: 'PEAS',
-        description: 'Personal Everyday Assistant System: AI, health, finances, and everyday essentials',
+        description: 'Personal Everyday Assistant System: AI, finances, and everyday essentials',
         theme_color: '#0d1b2a',
         background_color: '#0d1b2a',
         display: 'standalone',
