@@ -1,6 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const { createCorsOptions } = require('./config/cors');
+const enforceAppointmentRoles = require('./config/enforceAppointmentRoles');
+const enforceBillingConstraints = require('./config/enforceBillingConstraints');
+const upgradeUuidSchema = require('./config/upgradeUuidSchema');
+const upgradeVitalSignsSchema = require('./config/upgradeVitalSignsSchema');
+const upgradeIdentitySchema = require('./config/upgradeIdentitySchema');
 const helmet = require('helmet');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -24,6 +29,7 @@ const healthRoutes = require('./routes/healthRoutes');
 const patientHealthRoutes = require('./routes/patientHealthRoutes');
 const vitalSignsRoutes = require('./routes/vitalSignsRoutes');
 const healthTrafficRoutes = require('./routes/healthTrafficRoutes');
+const hospitalRecordsRoutes = require('./routes/hospitalRecordsRoutes');
 const healthTrafficMiddleware = require('./middlewares/healthTraffic');
 
 const app = express();
@@ -39,9 +45,16 @@ if (require.main === module && missing.length) {
   console.error(`FATAL: Missing required environment variables: ${missing.join(', ')}`);
   process.exit(1);
 }
-if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
-}
+app.use('/assets', express.static(path.join(clientDist, 'assets'), {
+  immutable: true,
+  maxAge: '1y',
+  index: false,
+  redirect: false,
+}));
+app.use('/assets', (req, res) => {
+  res.set('Cache-Control', 'no-store').status(404).type('text').send('Asset not found');
+});
+app.use(express.static(clientDist, { maxAge: 0 }));
 
 app.use('/api', healthTrafficMiddleware);
 app.use('/api/auth', authLimiter, authRoutes);
@@ -54,13 +67,16 @@ app.use('/api/health', apiLimiter, healthRoutes);
 app.use('/api/patient-health', apiLimiter, patientHealthRoutes);
 app.use('/api/health-traffic', apiLimiter, healthTrafficRoutes);
 app.use('/api/vital-signs', apiLimiter, vitalSignsRoutes);
+app.use('/api/hospital-records', apiLimiter, hospitalRecordsRoutes);
 
 app.get('/api/history/:identityId/bmi', authenticateToken, bmiController.getHistoryBMI);
 app.get('/api/history/:identityId/bloodsugar', authenticateToken, bloodSugarController.getHistoryBloodSugar);
 app.get('/api/history/:identityId/vitalsigns', authenticateToken, vitalSignsController.getHistoryVitalSigns);
 
 app.get('*', (req, res, next) => {
-  if (req.path.startsWith('/api/')) return next();
+  if (req.path === '/api' || req.path.startsWith('/api/') || path.extname(req.path) || !req.accepts('html')) {
+    return next();
+  }
   if (fs.existsSync(clientDist)) {
     return res.sendFile(path.join(clientDist, 'index.html'));
   }
@@ -72,7 +88,12 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 3001;
 
 function start() {
-  return sequelize.sync()
+  return upgradeUuidSchema(sequelize)
+    .then(() => sequelize.sync())
+    .then(() => upgradeIdentitySchema(sequelize))
+    .then(() => upgradeVitalSignsSchema(sequelize))
+    .then(() => enforceAppointmentRoles(sequelize))
+    .then(() => enforceBillingConstraints(sequelize))
     .then(async () => {
       console.log('Database synced successfully!');
 

@@ -1,0 +1,33 @@
+export const recordForms = {
+  users: 'username email phone role password',
+  clinical_templates: 'name content active',
+  patients: 'user_id name nik gender birthplace birthdate address height blood_type medical_record_number emergency_contact',
+  staff_profiles: 'name specialization license_number',
+  my_appointments: 'doctor_id scheduled_at',
+  appointments: 'patient_id doctor_id scheduled_at queue_number visit_type status',
+  vital_signs: 'identity_id systolic diastolic heart_rate temperature spo2 respiratory_rate',
+  patient_allergies: 'identity_id allergen_name severity reaction_notes',
+  encounters: 'appointment_id encounter_date complaint visit_summary',
+  encounter_diagnoses: 'encounter_id icd10_code clinical_findings care_plan problem_status',
+  lab_orders: 'encounter_id test_name status result_summary result_file_url',
+  prescriptions: 'encounter_id status',
+  service_catalog: 'service_code name category unit_price',
+  icd10_catalog: 'code description',
+  medications: 'sku generic_name brand_name dosage_form strength price',
+  medication_batches: 'medication_id batch_number quantity_on_hand expiry_date cost_price',
+  invoices: 'encounter_id items',
+  payments: 'invoice_id amount_paid payment_method reference_number',
+  dispensing_logs: 'prescription_item_id batch_id quantity_dispensed',
+}
+
+export const recordChoices = {
+  problem_status: ['active', 'improving', 'resolved', 'chronic'],
+  active: ['true', 'false'],
+  role: ['doctor', 'nurse', 'receptionist', 'pharmacist'],
+  category: ['consultation', 'procedure', 'lab'],
+  gender: ['Male', 'Female'],
+  severity: ['mild', 'moderate', 'severe'],
+  payment_method: ['cash', 'card', 'bank_transfer', 'insurance'],
+  visit_type: ['scheduled', 'walk_in', 'follow_up', 'telemedicine'],
+  status: ['booked', 'checked_in', 'in_consultation', 'completed', 'cancelled', 'no_show'],
+}

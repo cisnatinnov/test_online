@@ -1,10 +1,11 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
-const { User, TwoFactorCode, Identity } = require('../models');
+const { sequelize, User, TwoFactorCode, Identity, AuditEvent } = require('../models');
 const { getMailTransporter } = require('../middlewares/mailTransporter');
 const { apiResponse } = require('../middlewares/apiResponse');
-const { sendWhatsApp } = require('../utils/helpers');
+const { randomInt } = require('node:crypto');
+const { availableChannels, sendPhoneCode } = require('../services/twoFactorDelivery');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_TEMP_SECRET = process.env.JWT_TEMP_SECRET;
@@ -64,20 +65,24 @@ exports.register = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-    const user = await User.create({ username, email, password: hashedPassword, phone: phone || null, role: 'user' });
-
-    if (name) {
-      await Identity.create({
-        id_user: user.id,
-        nik: nik || null,
-        name,
-        height: height ? Number(height) : null,
-        gender: gender || null,
-        birthplace: birthplace || null,
-        birthdate: birthdate || null,
-        address: address || null,
-      });
-    }
+    const user = await sequelize.transaction(async transaction => {
+      const account = await User.create({ username, email, password: hashedPassword, phone: phone || null, role: 'user' }, { transaction });
+      if (name) {
+        await Identity.create({
+          user_id: account.id,
+          nik: nik || null,
+          name,
+          height: height ? Number(height) : null,
+          gender: gender || null,
+          birthplace: birthplace || null,
+          birthdate: birthdate || null,
+          address: address || null,
+        }, { transaction });
+      }
+      await AuditEvent.create({ user_id: account.id, resource: 'patients', record_id: account.id,
+        action: 'create', outcome: 'allowed' }, { transaction });
+      return account;
+    });
 
     const token = jwt.sign({ id: user.id, username: user.username, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '24h' });
     const userData = {};
@@ -113,8 +118,8 @@ exports.login = async (req, res) => {
       { expiresIn: '15m' }
     );
 
-    const channels = ['email'];
-    if (user.phone) channels.push('whatsapp');
+    const channels = availableChannels(user);
+    if (!channels.length) return apiResponse(res, { error: 'No verification delivery method is available for this account.', status: 503 });
 
     return apiResponse(res, { data: { require2fa: true, tempToken, channels } });
   } catch (err) {
@@ -138,9 +143,37 @@ function get2FAMailContent(code, lang) {
 
 exports.send2FA = async (req, res) => {
   const { tempToken, channel = 'email', lang } = req.body;
+  if (!['email', 'sms', 'whatsapp'].includes(channel)) {
+    return apiResponse(res, { error: 'Invalid verification delivery method.', status: 400 });
+  }
   try {
     const decoded = jwt.verify(tempToken, JWT_TEMP_SECRET);
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const user = await User.findByPk(decoded.id, { attributes: ['id', 'email', 'phone'] });
+    if (!user || !availableChannels(user).includes(channel)) {
+      return apiResponse(res, { error: 'Verification delivery method is unavailable.', status: 400 });
+    }
+    const code = String(randomInt(100000, 1000000));
+    const language = typeof lang === 'string' ? lang : undefined;
+    const destination = channel === 'email' ? user.email : user.phone;
+
+    try {
+      if (channel === 'email') {
+        const mt = await getMailTransporter();
+        if (!mt) throw new Error('SMTP unavailable');
+        const mailContent = get2FAMailContent(code, language);
+        await mt.sendMail({
+          from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
+          to: destination,
+          subject: mailContent.subject,
+          html: mailContent.html,
+        });
+      } else {
+        await sendPhoneCode(channel, destination, code, language);
+      }
+    } catch {
+      console.error('[2FA] Code delivery failed for channel:', channel);
+      return apiResponse(res, { error: 'Could not send verification code. Try again or choose another method.', status: 502 });
+    }
 
     await TwoFactorCode.create({
       user_id: decoded.id,
@@ -149,41 +182,13 @@ exports.send2FA = async (req, res) => {
       channel,
     });
 
-    if (channel === 'whatsapp') {
-      const phone = decoded.phone;
-      if (!phone) {
-        return apiResponse(res, { error: 'Nomor telepon tidak tersedia', status: 400 });
-      }
-      const sent = await sendWhatsApp(phone, code);
-      if (sent) {
-        return apiResponse(res, { data: { sentTo: phone, channel: 'whatsapp' } });
-      }
-      return apiResponse(res, { error: 'Gagal mengirim kode WhatsApp', status: 500 });
-    }
-
-    const mt = await getMailTransporter();
-    if (mt && decoded.email && decoded.email.includes('@')) {
-      try {
-        const mailContent = get2FAMailContent(code, lang);
-        await mt.sendMail({
-          from: process.env.EMAIL_FROM || process.env.EMAIL_USER,
-          to: decoded.email,
-          subject: mailContent.subject,
-          html: mailContent.html,
-        });
-    return apiResponse(res, { data: { sentTo: decoded.email, channel: 'email' } });
-      } catch (mailErr) {
-        console.error('[2FA] sendMail failed:', mailErr.message);
-      }
-    }
-
-    return apiResponse(res, { error: 'Gagal mengirim kode email', status: 500 });
+    return apiResponse(res, { data: { sentTo: destination, channel } });
   } catch (err) {
     console.error('[2FA send-2fa] Error:', err.message);
     if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
       return apiResponse(res, { error: 'Token tidak valid', status: 400 });
     }
-    return apiResponse(res, { error: 'Gagal mengirim kode: ' + err.message, status: 500 });
+    return apiResponse(res, { error: 'Gagal mengirim kode', status: 500 });
   }
 };
 
@@ -233,6 +238,9 @@ exports.changePassword = async (req, res) => {
 
 exports.verify2FA = async (req, res) => {
   const { tempToken, code } = req.body;
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+    return apiResponse(res, { error: 'Kode 2FA tidak valid atau sudah kadaluarsa', status: 401 });
+  }
   try {
     const decoded = jwt.verify(tempToken, JWT_TEMP_SECRET);
 
@@ -243,14 +251,17 @@ exports.verify2FA = async (req, res) => {
         used: false,
         expires_at: { [Op.gt]: new Date() },
       },
-      order: [['id', 'DESC']],
+      order: [['createdAt', 'DESC']],
     });
 
     if (!codeRecord) {
       return apiResponse(res, { error: 'Kode 2FA tidak valid atau sudah kadaluarsa', status: 401 });
     }
 
-    await codeRecord.update({ used: true });
+    const [consumed] = await TwoFactorCode.update({ used: true }, {
+      where: { id: codeRecord.id, used: false, expires_at: { [Op.gt]: new Date() } },
+    });
+    if (!consumed) return apiResponse(res, { error: 'Kode 2FA tidak valid atau sudah kadaluarsa', status: 401 });
 
     const user = await User.findByPk(decoded.id, {
       attributes: userSafeFields,

@@ -4,10 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
 import { useRouter } from 'vue-router'
 import LanguageSwitcher from './LanguageSwitcher.vue'
+import { hospitalMenus } from '../utils/hospitalMenus'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const router = useRouter()
+const allowedMenus = computed(() => hospitalMenus.map(group => ({
+  ...group, items: group.items.filter(item => item.roles.includes(auth.user?.role)),
+})).filter(group => group.items.length))
 
 const props = defineProps({ open: Boolean })
 const emit = defineEmits(['close', 'collapsed-change'])
@@ -40,9 +44,6 @@ const menuItems = computed(() => [
   { path: '/profile', icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z', key: 'profile' },
 ])
 
-const adminItems = [
-  { path: '/list', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01', key: 'list' },
-]
 
 </script>
 
@@ -69,7 +70,7 @@ const adminItems = [
       <div class="sidebar-avatar">{{ (auth.user?.username || '?')[0].toUpperCase() }}</div>
       <div class="sidebar-user-info">
         <div class="sidebar-username">{{ auth.user?.username }}</div>
-        <div class="sidebar-role">{{ auth.user?.role === 'admin' ? t('nav.admin') : t('nav.user') }}</div>
+        <div v-if="auth.user?.role" class="sidebar-role">{{ t('nav.' + auth.user.role) }}</div>
       </div>
     </div>
 
@@ -86,12 +87,19 @@ const adminItems = [
         </button>
       </div>
 
-      <div v-if="auth.user?.role === 'admin'" class="sidebar-section">
-        <span v-if="!collapsed" class="sidebar-section-title">{{ t('nav.admin') }}</span>
-        <button v-for="item in adminItems" :key="item.key" class="sidebar-link" :class="{ active: $route.path === item.path }" @click="nav(item.path)" :title="collapsed ? t('nav.' + item.key) : undefined">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path :d="item.icon"/></svg>
-          <span v-if="!collapsed">{{ t('nav.' + item.key) }}</span>
-        </button>
+
+      <div v-if="allowedMenus.length">
+        <div v-for="group in allowedMenus" :key="group.key" class="sidebar-section">
+          <span v-if="!collapsed" class="sidebar-section-title">{{ t('hospital.' + group.key) }}</span>
+          <router-link
+            v-for="{ resource } in group.items" :key="resource" :to="{ name: resource }"
+            class="sidebar-link" active-class="active" @click="emit('close')"
+            :title="collapsed ? t('hospital.' + resource) : undefined" :aria-label="t('hospital.' + resource)"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 3h12v18H6zM9 8h6m-6 4h6"/></svg>
+            <span v-if="!collapsed">{{ t('hospital.' + resource) }}</span>
+          </router-link>
+        </div>
       </div>
 
     </nav>
@@ -284,6 +292,7 @@ const adminItems = [
 }
 
 .sidebar-link {
+  text-decoration: none;
   display: flex;
   align-items: center;
   gap: 10px;

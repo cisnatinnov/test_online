@@ -1,9 +1,39 @@
-const { Identity, User } = require('../models');
+const { Op: IdentityOp } = require('sequelize');
+const { sequelize, Identity, User, Allergy } = require('../models');
+const { audit } = require('../services/recordAudit');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { getMailTransporter } = require('../middlewares/mailTransporter');
 const { parsePagination, paginateResponse } = require('../utils/pagination');
 
-const getUserIdFilter = (req) => req.user.role === 'admin' ? {} : { id_user: req.user.id };
+const getUserIdFilter = (req) => ({ [IdentityOp.and]: [{ user_id: req.user.id }] });
+const asAuditId = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value) ? value : null;
+
+const optionalFieldLengths = {
+  blood_type: 3,
+  medical_record_number: 100,
+  emergency_contact: 255,
+};
+
+function readOptionalFields(body) {
+  const fields = {};
+  for (const [field, maxLength] of Object.entries(optionalFieldLengths)) {
+    const input = body[field];
+    if (input === undefined) continue;
+
+    if (input !== null && typeof input !== 'string') {
+      return { error: `${field} harus berupa teks` };
+    }
+    const value = input?.trim() || null;
+    if (field === 'blood_type' && value && !/^(A|B|AB|O)[+-]?$/i.test(value)) {
+      return { error: 'Golongan darah tidak valid' };
+    }
+    if (value && value.length > maxLength) {
+      return { error: `${field} maksimal ${maxLength} karakter` };
+    }
+    fields[field] = field === 'blood_type' ? value?.toUpperCase() ?? null : value;
+  }
+  return { fields };
+}
 
 exports.getIdentities = async (req, res) => {
   try {
@@ -11,7 +41,8 @@ exports.getIdentities = async (req, res) => {
     const where = getUserIdFilter(req);
     const { count, rows } = await Identity.findAndCountAll({
       where,
-      order: [['id', 'ASC']],
+      include: [{ model: Allergy, as: 'allergies', separate: true, order: [['createdAt', 'ASC']] }],
+      order: [['user_id', 'ASC']],
       limit,
       offset,
     });
@@ -22,25 +53,27 @@ exports.getIdentities = async (req, res) => {
 };
 
 exports.createIdentity = async (req, res) => {
-  const { nik, name, height, gender, birthplace, birthdate, address, id_user } = req.body;
+  const { nik, name, height, gender, birthplace, birthdate, address, id_user, user_id } = req.body;
   try {
     if (!name) {
       return apiResponse(res, { error: 'Nama wajib diisi', status: 400 });
     }
 
-    const targetUserId = req.user.role === 'admin' && id_user ? id_user : req.user.id;
+    const targetUserId = user_id || id_user || req.user.id;
 
-    const targetUser = await User.findByPk(targetUserId);
-    if (!targetUser) {
-      return apiResponse(res, { error: 'User tidak ditemukan', status: 404 });
-    }
-
-    if (req.user.role !== 'admin' && targetUserId !== req.user.id) {
+    if (targetUserId !== req.user.id) {
+      await audit('patients', 'create', [asAuditId(targetUserId)], {}, 'denied');
       return apiResponse(res, { error: 'Tidak memiliki akses', status: 403 });
     }
+    const targetUser = await User.findByPk(targetUserId);
+    if (!targetUser) return apiResponse(res, { error: 'User tidak ditemukan', status: 404 });
 
-    const identity = await Identity.create({
-      id_user: targetUserId,
+    const { error, fields } = readOptionalFields(req.body);
+    if (error) return apiResponse(res, { error, status: 400 });
+
+    const identity = await sequelize.transaction(transaction => Identity.create({
+      ...fields,
+      user_id: targetUserId,
       nik: nik || null,
       name,
       height: height ? Number(height) : null,
@@ -48,7 +81,7 @@ exports.createIdentity = async (req, res) => {
       birthplace: birthplace || null,
       birthdate: birthdate || null,
       address: address || null,
-    });
+    }, { transaction }));
 
     const mt = await getMailTransporter();
     if (mt && targetUser.email && targetUser.email.includes('@')) {
@@ -78,6 +111,9 @@ exports.createIdentity = async (req, res) => {
 
     return apiResponse(res, { status: 201, data: identity });
   } catch (err) {
+    if (err.name === 'SequelizeUniqueConstraintError') {
+      return apiResponse(res, { error: 'User sudah memiliki identitas', status: 409 });
+    }
     return apiResponse(res, { error: err.message, status: 500 });
   }
 };
@@ -86,6 +122,10 @@ exports.updateIdentity = async (req, res) => {
   const { id } = req.params;
   const { nik, name, height, gender, birthplace, birthdate, address } = req.body;
   try {
+    if (id !== req.user.id) {
+      await audit('patients', 'update', [asAuditId(id)], {}, 'denied');
+      return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
+    }
     if (name !== undefined && !String(name).trim()) {
       return apiResponse(res, { error: 'Nama wajib diisi', status: 400 });
     }
@@ -108,13 +148,14 @@ exports.updateIdentity = async (req, res) => {
       }
     }
 
-    const where = { id, ...getUserIdFilter(req) };
+    const where = { user_id: id, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) {
       return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
     }
 
-    const updateData = {};
+    const { error, fields: updateData } = readOptionalFields(req.body);
+    if (error) return apiResponse(res, { error, status: 400 });
     if (nik !== undefined) updateData.nik = nik || null;
     if (name !== undefined) updateData.name = name;
     if (height !== undefined) updateData.height = height ? Number(height) : null;
@@ -122,7 +163,7 @@ exports.updateIdentity = async (req, res) => {
     if (birthplace !== undefined) updateData.birthplace = birthplace || null;
     if (birthdate !== undefined) updateData.birthdate = birthdate || null;
     if (address !== undefined) updateData.address = address || null;
-    await identity.update(updateData);
+    await sequelize.transaction(transaction => identity.update(updateData, { transaction }));
     return apiResponse(res, { data: identity });
   } catch (err) {
     return apiResponse(res, { error: err.message, status: 500 });

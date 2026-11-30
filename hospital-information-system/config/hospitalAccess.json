@@ -1,0 +1,37 @@
+{
+  "administration": {
+    "users": ["admin"],
+    "clinical_templates": ["admin"],
+    "patient_accounts": ["admin", "receptionist"],
+    "patients": ["admin", "receptionist"],
+    "staff_profiles": ["admin"],
+    "service_catalog": ["admin"],
+    "icd10_catalog": ["admin"],
+    "audit_events": ["admin"]
+  },
+  "appointments": { "my_appointments": ["user"], "appointments": ["nurse", "receptionist", "doctor"], "doctor_directory": ["receptionist"] },
+  "emr": {
+    "encounters": ["doctor", "admin"],
+    "encounter_diagnoses": ["doctor", "admin"],
+    "vital_signs": ["doctor", "nurse", "admin"],
+    "patient_allergies": ["nurse", "admin"],
+    "lab_orders": ["doctor", "nurse", "admin"],
+    "bmi": ["doctor", "admin"]
+  },
+  "pharmacy": {
+    "medications": ["pharmacist", "doctor"],
+    "medication_batches": ["pharmacist"],
+    "prescriptions": ["doctor", "nurse", "pharmacist", "admin"],
+    "prescription_items": ["doctor", "nurse", "pharmacist", "admin"],
+    "dispensing_allergies": ["pharmacist"],
+    "dispensing_logs": ["pharmacist"]
+  },
+  "billing": {
+    "billable_encounters": ["receptionist"],
+    "billable_services": ["receptionist"],
+    "billable_medications": ["receptionist"],
+    "invoices": ["receptionist"],
+    "invoice_items": ["receptionist"],
+    "payments": ["receptionist"]
+  }
+}

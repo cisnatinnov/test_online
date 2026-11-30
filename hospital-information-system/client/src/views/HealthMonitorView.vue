@@ -17,7 +17,7 @@ function onCollapsedChange(v) { sidebarCollapsed.value = v }
 
 const identities = ref([])
 const selectedIdentity = ref(null)
-const selectedIdentityData = ref(null)
+const selectedIdentityData = computed(() => identities.value.find(identity => identity.id === selectedIdentity.value) ?? null)
 const bmiWeight = ref('')
 const sugarValue = ref('')
 const vitals = ref({ systolic: '', diastolic: '', heart_rate: '', temperature: '', spo2: '', respiratory_rate: '' })
@@ -125,7 +125,7 @@ async function loadTrafficStats() {
 }
 
 onMounted(async () => {
-  const preselected = route.query.identity ? parseInt(route.query.identity) : null
+  const preselected = typeof route.query.identity === 'string' ? route.query.identity : null
   if (route.query.identity) router.replace({ query: {} })
   await loadIdentities(preselected)
   await loadSystemHealth()
@@ -160,7 +160,6 @@ async function loadPatientHealth() {
   try {
     const { data: res } = await api.get(`/vital-signs/latest/${selectedIdentity.value}`)
     latestVitals.value = res.data
-    selectedIdentityData.value = identities.value.find(i => i.id === selectedIdentity.value) || null
     await loadBmiHistory(1)
     await loadSugarHistory(1)
     await loadVitalHistory(1)
@@ -309,6 +308,21 @@ function toggleHistory(type) {
             <span class="patient-meta">{{ t('history.age') }}: {{ patientAge ?? '-' }}</span>
             <span class="patient-meta">{{ selectedIdentityData.gender === 'Male' ? t('auth.male') : selectedIdentityData.gender === 'Female' ? t('auth.female') : '-' }}</span>
           </div>
+
+          <dl v-if="selectedIdentityData" class="patient-details">
+            <div v-for="field in ['medical_record_number', 'blood_type', 'emergency_contact', 'allergies']" :key="field">
+              <dt>{{ t('identity.' + field) }}</dt>
+              <dd v-if="field === 'allergies' && selectedIdentityData.allergies?.length">
+                <ul>
+                  <li v-for="allergy in selectedIdentityData.allergies" :key="allergy.id">
+                    {{ allergy.allergen_name }} ({{ t('identity.severity_' + allergy.severity) }})<template v-if="allergy.reaction_notes"> · {{ allergy.reaction_notes }}</template>
+                  </li>
+                </ul>
+              </dd>
+              <dd v-else-if="field === 'allergies' && selectedIdentityData.legacy_allergy_notes">{{ selectedIdentityData.legacy_allergy_notes }}</dd>
+              <dd v-else>{{ (field === 'allergies' ? null : selectedIdentityData[field]) || t('identity.not_recorded') }}</dd>
+            </div>
+          </dl>
 
           <div class="metrics-grid">
             <div v-for="m in metrics" :key="m.label" class="metric-card card-clickable" :style="{ borderColor: m.color }" @click="toggleHistory(m.type)">
@@ -822,6 +836,9 @@ function toggleHistory(type) {
 .vital-label { font-size: 0.65rem; color:var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.3px; }
 .row-current { background: rgba(76,175,80,0.06); }
 
+.patient-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.patient-details dt { color: var(--text-secondary); font-size: 0.8rem; }
+.patient-details dd { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .patient-chip {
   display: flex;
   align-items: center;

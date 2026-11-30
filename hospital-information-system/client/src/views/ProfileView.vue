@@ -22,6 +22,14 @@ const msgType = ref('')
 const editingId = ref(null)
 const editForm = ref({ name: '', nik: '', height: '', gender: '', birthplace: '', birthdate: '', address: '' })
 
+const optionalIdentityFields = [
+  { key: 'blood_type', options: ['A', 'A+', 'A-', 'B', 'B+', 'B-', 'AB', 'AB+', 'AB-', 'O', 'O+', 'O-'] },
+  { key: 'medical_record_number', maxLength: 100 },
+  { key: 'emergency_contact', maxLength: 255 },
+]
+const allergySeverities = ['mild', 'moderate', 'severe']
+const allergyDraft = ref(null)
+
 const identityFields = ['name', 'nik', 'height', 'birthdate']
 const validators = { name: validateName, nik: validateNik, height: validateHeight, birthdate: validateBirthdate }
 const touched = ref({ name: false, nik: false, height: false, birthdate: false })
@@ -120,8 +128,7 @@ async function loadIdentities() {
 function flash(m, type) { msg.value = m; msgType.value = type; setTimeout(() => msg.value = '', 3000) }
 
 function startEdit(id) {
-  const idata = identities.value.find(i => i.id === id)
-  if (!idata) return
+  const idata = identities.value.find(i => i.id === id) || {}
   resetValidation()
   editingId.value = id
   editForm.value = {
@@ -132,6 +139,7 @@ function startEdit(id) {
     birthplace: idata.birthplace || '',
     birthdate: idata.birthdate || '',
     address: idata.address || '',
+    ...Object.fromEntries(optionalIdentityFields.map(({ key }) => [key, idata[key] ?? ''])),
   }
 }
 
@@ -144,12 +152,36 @@ async function saveEdit(id) {
   identityFields.forEach(validateField)
   if (identityFields.some(f => fieldErrors.value[f])) return
   try {
-    await api.put(`/identities/${id}`, editForm.value)
+    if (identities.value.length) await api.put(`/identities/${id}`, editForm.value)
+    else await api.post('/identities', editForm.value)
     flash('Identity updated', 'success')
     editingId.value = null
     await loadIdentities()
   } catch (e) {
     flash(e.response?.data?.error || 'Failed to update', 'error')
+  }
+}
+
+function editAllergy(identityId, allergy = null) {
+  allergyDraft.value = {
+    identityId,
+    allergyId: allergy?.id,
+    allergen_name: allergy?.allergen_name ?? '',
+    severity: allergy?.severity ?? '',
+    reaction_notes: allergy?.reaction_notes ?? '',
+  }
+}
+
+async function saveAllergy() {
+  const { identityId, allergyId, ...fields } = allergyDraft.value
+  const path = `/identities/${identityId}/allergies`
+  try {
+    if (allergyId) await api.put(`${path}/${allergyId}`, fields)
+    else await api.post(path, fields)
+    allergyDraft.value = null
+    await loadIdentities()
+  } catch (error) {
+    flash(error.response?.data?.error || t('identity.allergy_save_failed'), 'error')
   }
 }
 
@@ -199,7 +231,7 @@ async function changePassword() {
           </div>
         </div>
 
-        <div class="card" v-for="id in identities" :key="id.id" style="margin-top:16px">
+        <div class="card" v-for="id in (identities.length ? identities : [{ id: auth.user.id, name: auth.user.username }])" :key="id.id" style="margin-top:16px">
           <div class="card-title-row">
             <h3 class="card-title">{{ id.name }}</h3>
             <button v-if="editingId !== id.id" @click="startEdit(id.id)" class="btn btn-sm btn-edit">Edit</button>
@@ -243,6 +275,14 @@ async function changePassword() {
                 <label class="field-label">{{ t('auth.address') }}</label>
                 <input v-model="editForm.address" class="input" />
               </div>
+              <label v-for="field in optionalIdentityFields" :key="field.key" class="form-field">
+                <span class="field-label">{{ t('identity.' + field.key) }}</span>
+                <select v-if="field.options" v-model="editForm[field.key]" class="input">
+                  <option value="">{{ t('identity.not_recorded') }}</option>
+                  <option v-for="option in field.options" :key="option" :value="option">{{ option }}</option>
+                </select>
+                <input v-else v-model="editForm[field.key]" class="input" :maxlength="field.maxLength" />
+              </label>
               <div class="form-actions">
                 <button @click="saveEdit(id.id)" class="btn btn-primary">Save</button>
                 <button @click="cancelEdit" class="btn btn-cancel">Cancel</button>
@@ -276,7 +316,47 @@ async function changePassword() {
                 <span class="identity-label">{{ t('auth.address') }}</span>
                 <span class="identity-value">{{ id.address || '-' }}</span>
               </div>
+              <div v-for="field in optionalIdentityFields" :key="field.key" class="identity-item">
+                <span class="identity-label">{{ t('identity.' + field.key) }}</span>
+                <span class="identity-value">{{ id[field.key] || t('identity.not_recorded') }}</span>
+              </div>
             </div>
+            <section class="identity-item">
+              <h4>{{ t('identity.allergies') }}</h4>
+              <p v-if="id.legacy_allergy_notes" class="allergy-notes">{{ id.legacy_allergy_notes }}</p>
+              <ul v-if="id.allergies?.length">
+                <li v-for="allergy in id.allergies" :key="allergy.id">
+                  {{ allergy.allergen_name }} ({{ t('identity.severity_' + allergy.severity) }})
+                  <p v-if="allergy.reaction_notes" class="allergy-notes">{{ allergy.reaction_notes }}</p>
+                  <button type="button" class="btn btn-cancel" @click="editAllergy(id.id, allergy)">{{ t('identity.edit_allergy') }}</button>
+                </li>
+              </ul>
+              <p v-else-if="!id.legacy_allergy_notes">{{ t('identity.not_recorded') }}</p>
+              <form v-if="allergyDraft?.identityId === id.id" @submit.prevent="saveAllergy">
+                <label class="form-field">
+                  <span class="field-label">{{ t('identity.allergen_name') }}</span>
+                  <input v-model.trim="allergyDraft.allergen_name" class="input" maxlength="255" required />
+                </label>
+                <label class="form-field">
+                  <span class="field-label">{{ t('identity.severity') }}</span>
+                  <select v-model="allergyDraft.severity" class="input" required>
+                    <option value="">{{ t('identity.not_recorded') }}</option>
+                    <option v-for="severity in allergySeverities" :key="severity" :value="severity">
+                      {{ t('identity.severity_' + severity) }}
+                    </option>
+                  </select>
+                </label>
+                <label class="form-field">
+                  <span class="field-label">{{ t('identity.reaction_notes') }}</span>
+                  <textarea v-model="allergyDraft.reaction_notes" class="input" rows="3"></textarea>
+                </label>
+                <div class="form-actions">
+                  <button class="btn btn-primary" type="submit">{{ t('identity.save_allergy') }}</button>
+                  <button class="btn btn-cancel" type="button" @click="allergyDraft = null">{{ t('identity.cancel') }}</button>
+                </div>
+              </form>
+              <button v-else type="button" class="btn btn-cancel" @click="editAllergy(id.id)">{{ t('identity.add_allergy') }}</button>
+            </section>
           </template>
         </div>
 
@@ -412,6 +492,7 @@ async function changePassword() {
   color: #81c784;
 }
 
+.allergy-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
 .identity-grid { display: flex; flex-direction: column; gap: 2px; }
 .identity-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
 .identity-item:last-child { border-bottom: none; }

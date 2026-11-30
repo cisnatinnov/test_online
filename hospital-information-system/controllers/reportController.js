@@ -1,19 +1,20 @@
+const { Op: IdentityOp } = require('sequelize');
 const PDFDocument = require('pdfkit');
 const { Identity, BMI, BloodSugar } = require('../models');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { calculateAge, hitungKesimpulan, buildSugarCriteria } = require('../utils/helpers');
 
-const getUserIdFilter = (req) => req.user.role === 'admin' ? {} : { id_user: req.user.id };
+const getUserIdFilter = (req) => ({ [IdentityOp.and]: [{ user_id: req.user.id }] });
 
 exports.exportPDF = async (req, res) => {
   try {
     const { identityId } = req.params;
-    const where = { id: identityId, ...getUserIdFilter(req) };
+    const where = { user_id: identityId, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
 
-    const bmiRow = await BMI.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['id', 'DESC']] });
-    const sugarRow = await BloodSugar.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['id', 'DESC']] });
+    const bmiRow = await BMI.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
+    const sugarRow = await BloodSugar.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
 
     const age = calculateAge(identity.birthdate) ?? bmiRow?.age ?? sugarRow?.age ?? null;
     const kes = hitungKesimpulan(Number(bmiRow?.weight), Number(identity.height), age, identity.gender);

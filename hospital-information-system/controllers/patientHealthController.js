@@ -1,19 +1,20 @@
+const { Op: IdentityOp } = require('sequelize');
 const { Identity, BMI, BloodSugar } = require('../models');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { calculateAge, hitungKesimpulan, buildSugarCriteria, hitungRisikoKesehatan, analisisTren } = require('../utils/helpers');
 const { parsePagination, paginateResponse } = require('../utils/pagination');
 
-const getUserIdFilter = (req) => req.user.role === 'admin' ? {} : { id_user: req.user.id };
+const getUserIdFilter = (req) => ({ [IdentityOp.and]: [{ user_id: req.user.id }] });
 
 exports.getHealthRisk = async (req, res) => {
   try {
     const { identityId } = req.params;
-    const where = { id: identityId, ...getUserIdFilter(req) };
+    const where = { user_id: identityId, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
 
-    const bmiRow = await BMI.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['id', 'DESC']] });
-    const sugarRow = await BloodSugar.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['id', 'DESC']] });
+    const bmiRow = await BMI.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
+    const sugarRow = await BloodSugar.findOne({ where: { id_identity: identityId, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
 
     const age = calculateAge(identity.birthdate) ?? bmiRow?.age ?? sugarRow?.age ?? null;
     const bmiResult = bmiRow ? hitungKesimpulan(Number(bmiRow.weight), Number(identity.height), age, identity.gender) : null;
@@ -23,7 +24,7 @@ exports.getHealthRisk = async (req, res) => {
 
     return apiResponse(res, {
       data: {
-        patientId: identity.id,
+        patientId: identity.user_id,
         name: identity.name,
         age,
         bmi: bmiResult,
@@ -39,7 +40,7 @@ exports.getHealthRisk = async (req, res) => {
 exports.getHealthTrend = async (req, res) => {
   try {
     const { identityId } = req.params;
-    const where = { id: identityId, ...getUserIdFilter(req) };
+    const where = { user_id: identityId, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
 
@@ -50,7 +51,7 @@ exports.getHealthTrend = async (req, res) => {
 
     return apiResponse(res, {
       data: {
-        patientId: identity.id,
+        patientId: identity.user_id,
         name: identity.name,
         trend,
       },
@@ -65,15 +66,15 @@ exports.getAlerts = async (req, res) => {
     const { page, limit, offset } = parsePagination(req.query);
     const { count, rows: identities } = await Identity.findAndCountAll({
       where: getUserIdFilter(req),
-      order: [['id', 'ASC']],
+      order: [['user_id', 'ASC']],
       limit,
       offset,
     });
     const alerts = [];
 
     for (const identity of identities) {
-      const bmiRow = await BMI.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
-      const sugarRow = await BloodSugar.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
+      const bmiRow = await BMI.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
+      const sugarRow = await BloodSugar.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
 
       const age = calculateAge(identity.birthdate) ?? bmiRow?.age ?? sugarRow?.age ?? null;
       const bmiResult = bmiRow ? hitungKesimpulan(Number(bmiRow.weight), Number(identity.height), age, identity.gender) : null;
@@ -82,7 +83,7 @@ exports.getAlerts = async (req, res) => {
 
       if (risk.level === 'tinggi') {
         alerts.push({
-          patientId: identity.id,
+          patientId: identity.user_id,
           name: identity.name,
           level: risk.level,
           reasons: risk.reasons,
@@ -106,8 +107,8 @@ exports.getPopulationStats = async (req, res) => {
     let riskCounts = { rendah: 0, sedang: 0, tinggi: 0 };
 
     for (const identity of identities) {
-      const bmiRow = await BMI.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
-      const sugarRow = await BloodSugar.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
+      const bmiRow = await BMI.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
+      const sugarRow = await BloodSugar.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
 
       if (bmiRow) {
         const bmiResult = hitungKesimpulan(Number(bmiRow.weight), Number(identity.height), calculateAge(identity.birthdate) ?? bmiRow.age, identity.gender);

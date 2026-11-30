@@ -76,10 +76,10 @@ async function login() {
     const d = res.data
     if (d.require2fa) {
       auth.setTemp2FA(d.tempToken, d.channels)
-      router.push({ path: '/verify-2fa', query: { redirect: postLoginPath(router, route.query.redirect) } })
+      await router.push({ path: '/verify-2fa', query: { redirect: postLoginPath(router, route.query.redirect) } })
     } else if (d.token) {
       auth.setAuth(d.token, d.user)
-      router.push(postLoginPath(router, route.query.redirect))
+      await router.push(postLoginPath(router, route.query.redirect))
     }
   } catch (e) {
     error.value = e.response?.data?.error || t('flash.loginFailed')

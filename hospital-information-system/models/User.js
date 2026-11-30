@@ -2,6 +2,7 @@ const { DataTypes } = require('sequelize');
 const sequelize = require('../config/database');
 
 const User = sequelize.define('User', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   username: {
     type: DataTypes.STRING(100),
     unique: true,
@@ -20,7 +21,7 @@ const User = sequelize.define('User', {
     type: DataTypes.STRING(20),
   },
   role: {
-    type: DataTypes.ENUM('user', 'admin'),
+    type: DataTypes.ENUM('user', 'admin', 'doctor', 'nurse', 'receptionist', 'pharmacist', 'lab_technician'),
     defaultValue: 'user',
     allowNull: false,
   },

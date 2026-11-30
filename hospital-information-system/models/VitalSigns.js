@@ -2,6 +2,8 @@ const { DataTypes } = require('sequelize');
 const sequelize = require('../config/database');
 
 const VitalSigns = sequelize.define('VitalSigns', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+  recorded_by: { type: DataTypes.UUID, allowNull: true },
   systolic: {
     type: DataTypes.INTEGER,
     comment: 'Blood pressure systolic (mmHg)',

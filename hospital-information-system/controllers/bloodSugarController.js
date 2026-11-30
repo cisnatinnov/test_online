@@ -1,10 +1,11 @@
+const { Op: IdentityOp } = require('sequelize');
 const { Identity, BMI, BloodSugar } = require('../models');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { calculateAge, hitungKriteriaGula, hitungKesimpulan, formatPatientResponse } = require('../utils/helpers');
 const sequelize = require('../config/database');
 const { parsePagination, paginateResponse } = require('../utils/pagination');
 
-const getUserIdFilter = (req) => req.user.role === 'admin' ? {} : { id_user: req.user.id };
+const getUserIdFilter = (req) => ({ [IdentityOp.and]: [{ user_id: req.user.id }] });
 
 exports.createBloodSugar = async (req, res) => {
   let { identity_id, sugar } = req.body;
@@ -14,17 +15,14 @@ exports.createBloodSugar = async (req, res) => {
     }
 
     if (!identity_id) {
-      if (req.user.role === 'admin') {
-        return apiResponse(res, { error: 'identity_id wajib diisi', status: 400 });
-      }
-      const userIdentity = await Identity.findOne({ where: { id_user: req.user.id }, order: [['id', 'ASC']] });
+      const userIdentity = await Identity.findOne({ where: { user_id: req.user.id } });
       if (!userIdentity) {
         return apiResponse(res, { error: 'Data identitas tidak ditemukan', status: 404 });
       }
-      identity_id = userIdentity.id;
+      identity_id = userIdentity.user_id;
     }
 
-    const where = { id: identity_id, ...getUserIdFilter(req) };
+    const where = { user_id: identity_id, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) {
       return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
@@ -34,9 +32,9 @@ exports.createBloodSugar = async (req, res) => {
     const sugarCriteria = hitungKriteriaGula(age, sugar, identity.gender);
 
     const bloodSugar = await sequelize.transaction(async (t) => {
-      await BloodSugar.update({ status: 'past' }, { where: { id_identity: identity.id, status: 'current' }, transaction: t });
+      await BloodSugar.update({ status: 'past' }, { where: { id_identity: identity.user_id, status: 'current' }, transaction: t });
       return BloodSugar.create({
-        id_identity: identity.id,
+        id_identity: identity.user_id,
         age,
         result: Number(sugar),
         conclusion: sugarCriteria?.label || null,
@@ -45,7 +43,7 @@ exports.createBloodSugar = async (req, res) => {
       }, { transaction: t });
     });
 
-    const existingBmi = await BMI.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
+    const existingBmi = await BMI.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
     const kesimpulan = existingBmi ? hitungKesimpulan(Number(existingBmi.weight), Number(identity.height), age, identity.gender) : null;
 
     return apiResponse(res, { data: formatPatientResponse(identity, existingBmi, bloodSugar, kesimpulan, sugarCriteria) });
@@ -62,7 +60,7 @@ exports.updateBloodSugar = async (req, res) => {
       return apiResponse(res, { error: 'sugar wajib diisi', status: 400 });
     }
 
-    const where = { id: identityId, ...getUserIdFilter(req) };
+    const where = { user_id: identityId, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) {
       return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
@@ -72,9 +70,9 @@ exports.updateBloodSugar = async (req, res) => {
     const sugarCriteria = hitungKriteriaGula(age, sugar, identity.gender);
 
     const bloodSugar = await sequelize.transaction(async (t) => {
-      await BloodSugar.update({ status: 'past' }, { where: { id_identity: identity.id, status: 'current' }, transaction: t });
+      await BloodSugar.update({ status: 'past' }, { where: { id_identity: identity.user_id, status: 'current' }, transaction: t });
       return BloodSugar.create({
-        id_identity: identity.id,
+        id_identity: identity.user_id,
         age,
         result: Number(sugar),
         conclusion: sugarCriteria?.label || null,
@@ -83,7 +81,7 @@ exports.updateBloodSugar = async (req, res) => {
       }, { transaction: t });
     });
 
-    const existingBmi = await BMI.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
+    const existingBmi = await BMI.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
     const kesimpulan = existingBmi ? hitungKesimpulan(Number(existingBmi.weight), Number(identity.height), age, identity.gender) : null;
 
     return apiResponse(res, { data: formatPatientResponse(identity, existingBmi, bloodSugar, kesimpulan, sugarCriteria) });
@@ -95,12 +93,12 @@ exports.updateBloodSugar = async (req, res) => {
 exports.getHistoryBloodSugar = async (req, res) => {
   try {
     const { identityId } = req.params;
-    const identity = await Identity.findOne({ where: { id: identityId, ...getUserIdFilter(req) } });
+    const identity = await Identity.findOne({ where: { user_id: identityId, ...getUserIdFilter(req) } });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
     const { page, limit, offset } = parsePagination(req.query);
     const { count, rows } = await BloodSugar.findAndCountAll({
       where: { id_identity: identityId },
-      order: [['id', 'DESC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
       limit,
       offset,
     });

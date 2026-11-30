@@ -2,6 +2,7 @@ const { DataTypes } = require('sequelize');
 const sequelize = require('../config/database');
 
 const TwoFactorCode = sequelize.define('TwoFactorCode', {
+  id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
   code: {
     type: DataTypes.STRING(6),
     allowNull: false,

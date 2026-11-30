@@ -1,10 +1,11 @@
+const { Op: IdentityOp } = require('sequelize');
 const { Identity, BMI, BloodSugar } = require('../models');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { calculateAge, hitungKesimpulan, buildSugarCriteria, formatPatientResponse } = require('../utils/helpers');
 const sequelize = require('../config/database');
 const { parsePagination, paginateResponse } = require('../utils/pagination');
 
-const getUserIdFilter = (req) => req.user.role === 'admin' ? {} : { id_user: req.user.id };
+const getUserIdFilter = (req) => ({ [IdentityOp.and]: [{ user_id: req.user.id }] });
 
 exports.createBMI = async (req, res) => {
   let { identity_id, weight } = req.body;
@@ -14,17 +15,14 @@ exports.createBMI = async (req, res) => {
     }
 
     if (!identity_id) {
-      if (req.user.role === 'admin') {
-        return apiResponse(res, { error: 'identity_id wajib diisi', status: 400 });
-      }
-      const userIdentity = await Identity.findOne({ where: { id_user: req.user.id }, order: [['id', 'ASC']] });
+      const userIdentity = await Identity.findOne({ where: { user_id: req.user.id } });
       if (!userIdentity) {
         return apiResponse(res, { error: 'Data identitas tidak ditemukan', status: 404 });
       }
-      identity_id = userIdentity.id;
+      identity_id = userIdentity.user_id;
     }
 
-const where = { id: identity_id, ...getUserIdFilter(req) };
+const where = { user_id: identity_id, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) {
       return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
@@ -36,9 +34,9 @@ const where = { id: identity_id, ...getUserIdFilter(req) };
     const kesimpulan = hitungKesimpulan(Number(weight), Number(identity.height), age, identity.gender);
 
     const bmi = await sequelize.transaction(async (t) => {
-      await BMI.update({ status: 'past' }, { where: { id_identity: identity.id, status: 'current' }, transaction: t });
+      await BMI.update({ status: 'past' }, { where: { id_identity: identity.user_id, status: 'current' }, transaction: t });
       return BMI.create({
-        id_identity: identity.id,
+        id_identity: identity.user_id,
         weight: Number(weight),
         age,
         result: Number(kesimpulan.bmi),
@@ -48,8 +46,8 @@ const where = { id: identity_id, ...getUserIdFilter(req) };
     });
 
     const existingSugar = await BloodSugar.findOne({
-      where: { id_identity: identity.id, status: 'current' },
-      order: [['id', 'DESC']],
+      where: { id_identity: identity.user_id, status: 'current' },
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
     });
 
     return apiResponse(res, {
@@ -68,7 +66,7 @@ exports.updateBMI = async (req, res) => {
       return apiResponse(res, { error: 'weight wajib diisi', status: 400 });
     }
 
-const where = { id: identityId, ...getUserIdFilter(req) };
+const where = { user_id: identityId, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) {
       return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
@@ -80,9 +78,9 @@ const where = { id: identityId, ...getUserIdFilter(req) };
     const kesimpulan = hitungKesimpulan(Number(weight), Number(identity.height), age, identity.gender);
 
     const bmi = await sequelize.transaction(async (t) => {
-      await BMI.update({ status: 'past' }, { where: { id_identity: identity.id, status: 'current' }, transaction: t });
+      await BMI.update({ status: 'past' }, { where: { id_identity: identity.user_id, status: 'current' }, transaction: t });
       return BMI.create({
-        id_identity: identity.id,
+        id_identity: identity.user_id,
         weight: Number(weight),
         age,
         result: Number(kesimpulan.bmi),
@@ -92,8 +90,8 @@ const where = { id: identityId, ...getUserIdFilter(req) };
     });
 
     const existingSugar = await BloodSugar.findOne({
-      where: { id_identity: identity.id, status: 'current' },
-      order: [['id', 'DESC']],
+      where: { id_identity: identity.user_id, status: 'current' },
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
     });
 
     return apiResponse(res, {
@@ -109,15 +107,15 @@ exports.getBMIList = async (req, res) => {
     const { page, limit, offset } = parsePagination(req.query);
     const { count, rows: identities } = await Identity.findAndCountAll({
       where: getUserIdFilter(req),
-      order: [['id', 'ASC']],
+      order: [['user_id', 'ASC']],
       limit,
       offset,
     });
 
     const formattedData = [];
     for (const identity of identities) {
-      const bmiRow = await BMI.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
-      const sugarRow = await BloodSugar.findOne({ where: { id_identity: identity.id, status: 'current' }, order: [['id', 'DESC']] });
+      const bmiRow = await BMI.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
+      const sugarRow = await BloodSugar.findOne({ where: { id_identity: identity.user_id, status: 'current' }, order: [['createdAt', 'DESC'], ['id', 'DESC']] });
 
       const age = calculateAge(identity.birthdate) ?? bmiRow?.age ?? sugarRow?.age ?? null;
       const sugarCriteria = buildSugarCriteria(sugarRow?.conclusion, sugarRow?.description);
@@ -138,12 +136,12 @@ exports.getBMIList = async (req, res) => {
 exports.getHistoryBMI = async (req, res) => {
   try {
     const { identityId } = req.params;
-    const identity = await Identity.findOne({ where: { id: identityId, ...getUserIdFilter(req) } });
+    const identity = await Identity.findOne({ where: { user_id: identityId, ...getUserIdFilter(req) } });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
     const { page, limit, offset } = parsePagination(req.query);
     const { count, rows } = await BMI.findAndCountAll({
       where: { id_identity: identityId },
-      order: [['id', 'DESC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
       limit,
       offset,
     });

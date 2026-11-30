@@ -1,35 +1,34 @@
+const { Op: IdentityOp } = require('sequelize');
 const { Identity, VitalSigns } = require('../models');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { calculateAge, evalBloodPressure, evalHeartRate, evalTemperature, evalSpO2, evalRespiratoryRate } = require('../utils/helpers');
 const sequelize = require('../config/database');
 const { parsePagination, paginateResponse } = require('../utils/pagination');
 
-const getUserIdFilter = (req) => req.user.role === 'admin' ? {} : { id_user: req.user.id };
+const getUserIdFilter = (req) => ({ [IdentityOp.and]: [{ user_id: req.user.id }] });
 
 exports.createVitalSigns = async (req, res) => {
   let { identity_id, systolic, diastolic, heart_rate, temperature, spo2, respiratory_rate } = req.body;
   try {
     if (!identity_id) {
-      if (req.user.role === 'admin') {
-        return apiResponse(res, { error: 'identity_id wajib diisi', status: 400 });
-      }
-      const userIdentity = await Identity.findOne({ where: { id_user: req.user.id }, order: [['id', 'ASC']] });
+      const userIdentity = await Identity.findOne({ where: { user_id: req.user.id } });
       if (!userIdentity) {
         return apiResponse(res, { error: 'Data identitas tidak ditemukan', status: 404 });
       }
-      identity_id = userIdentity.id;
+      identity_id = userIdentity.user_id;
     }
 
-    const where = { id: identity_id, ...getUserIdFilter(req) };
+    const where = { user_id: identity_id, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
 
     const age = calculateAge(identity.birthdate);
 
     const vs = await sequelize.transaction(async (t) => {
-      await VitalSigns.update({ status: 'past' }, { where: { id_identity: identity.id, status: 'current' }, transaction: t });
+      await VitalSigns.update({ status: 'past' }, { where: { id_identity: identity.user_id, status: 'current' }, transaction: t });
       return VitalSigns.create({
-        id_identity: identity.id,
+        id_identity: identity.user_id,
+        recorded_by: req.user.id,
         systolic: systolic != null ? Number(systolic) : null,
         diastolic: diastolic != null ? Number(diastolic) : null,
         heart_rate: heart_rate != null ? Number(heart_rate) : null,
@@ -45,7 +44,7 @@ exports.createVitalSigns = async (req, res) => {
 
     return apiResponse(res, {
       data: {
-        patientId: identity.id,
+        patientId: identity.user_id,
         name: identity.name,
         age,
         gender: identity.gender ?? null,
@@ -62,16 +61,17 @@ exports.updateVitalSigns = async (req, res) => {
   const { identityId } = req.params;
   const { systolic, diastolic, heart_rate, temperature, spo2, respiratory_rate } = req.body;
   try {
-    const where = { id: identityId, ...getUserIdFilter(req) };
+    const where = { user_id: identityId, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
 
     const age = calculateAge(identity.birthdate);
 
     const vs = await sequelize.transaction(async (t) => {
-      await VitalSigns.update({ status: 'past' }, { where: { id_identity: identity.id, status: 'current' }, transaction: t });
+      await VitalSigns.update({ status: 'past' }, { where: { id_identity: identity.user_id, status: 'current' }, transaction: t });
       return VitalSigns.create({
-        id_identity: identity.id,
+        id_identity: identity.user_id,
+        recorded_by: req.user.id,
         systolic: systolic != null ? Number(systolic) : null,
         diastolic: diastolic != null ? Number(diastolic) : null,
         heart_rate: heart_rate != null ? Number(heart_rate) : null,
@@ -87,7 +87,7 @@ exports.updateVitalSigns = async (req, res) => {
 
     return apiResponse(res, {
       data: {
-        patientId: identity.id,
+        patientId: identity.user_id,
         name: identity.name,
         age,
         gender: identity.gender ?? null,
@@ -103,23 +103,23 @@ exports.updateVitalSigns = async (req, res) => {
 exports.getLatestVitalSigns = async (req, res) => {
   try {
     const { identityId } = req.params;
-    const where = { id: identityId, ...getUserIdFilter(req) };
+    const where = { user_id: identityId, ...getUserIdFilter(req) };
     const identity = await Identity.findOne({ where });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
 
     const vs = await VitalSigns.findOne({
       where: { id_identity: identityId, status: 'current' },
-      order: [['id', 'DESC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
     });
 
-    if (!vs) return apiResponse(res, { data: { patientId: identity.id, name: identity.name, age: calculateAge(identity.birthdate) ?? null, gender: identity.gender ?? null, vitalSigns: null, evaluation: null } });
+    if (!vs) return apiResponse(res, { data: { patientId: identity.user_id, name: identity.name, age: calculateAge(identity.birthdate) ?? null, gender: identity.gender ?? null, vitalSigns: null, evaluation: null } });
 
     const age = calculateAge(identity.birthdate) ?? vs.age;
     const evaluation = evaluateVitalSigns(vs, age, identity.gender);
 
     return apiResponse(res, {
       data: {
-        patientId: identity.id,
+        patientId: identity.user_id,
         name: identity.name,
         age,
         gender: identity.gender ?? null,
@@ -135,12 +135,12 @@ exports.getLatestVitalSigns = async (req, res) => {
 exports.getHistoryVitalSigns = async (req, res) => {
   try {
     const { identityId } = req.params;
-    const identity = await Identity.findOne({ where: { id: identityId, ...getUserIdFilter(req) } });
+    const identity = await Identity.findOne({ where: { user_id: identityId, ...getUserIdFilter(req) } });
     if (!identity) return apiResponse(res, { error: 'Data tidak ditemukan', status: 404 });
     const { page, limit, offset } = parsePagination(req.query);
     const { count, rows } = await VitalSigns.findAndCountAll({
       where: { id_identity: identityId },
-      order: [['id', 'DESC']],
+      order: [['createdAt', 'DESC'], ['id', 'DESC']],
       limit,
       offset,
     });
@@ -161,7 +161,7 @@ exports.getVitalSignsList = async (req, res) => {
     const { page, limit, offset } = parsePagination(req.query);
     const { count, rows: identities } = await Identity.findAndCountAll({
       where: getUserIdFilter(req),
-      order: [['id', 'ASC']],
+      order: [['user_id', 'ASC']],
       limit,
       offset,
     });
@@ -169,15 +169,15 @@ exports.getVitalSignsList = async (req, res) => {
     const formattedData = [];
     for (const identity of identities) {
       const vs = await VitalSigns.findOne({
-        where: { id_identity: identity.id, status: 'current' },
-        order: [['id', 'DESC']],
+        where: { id_identity: identity.user_id, status: 'current' },
+        order: [['createdAt', 'DESC'], ['id', 'DESC']],
       });
 
       const age = calculateAge(identity.birthdate) ?? vs?.age ?? null;
       const evaluation = vs ? evaluateVitalSigns(vs, age, identity.gender) : null;
 
       formattedData.push({
-        id: identity.id,
+        id: identity.user_id,
         nik: identity.nik ?? '',
         name: identity.name ?? '',
         age,
@@ -196,6 +196,7 @@ exports.getVitalSignsList = async (req, res) => {
 function formatVitalSigns(vs) {
   if (!vs) return null;
   return {
+    recorded_by: vs.recorded_by,
     systolic: vs.systolic,
     diastolic: vs.diastolic,
     heart_rate: vs.heart_rate,

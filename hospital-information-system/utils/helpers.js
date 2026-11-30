@@ -101,8 +101,8 @@ const formatPatientResponse = (identity, bmiRow, sugarRow, kesimpulan, sugarCrit
   const age = calculateAge(safeIdentity.birthdate) ?? safeBmi.age ?? sugarRow?.age ?? null;
   const { bmi, status } = kesimpulan || {};
   return {
-    id: safeIdentity.id,
-    id_user: safeIdentity.id_user,
+    id: safeIdentity.user_id,
+    id_user: safeIdentity.user_id,
     nik: safeIdentity.nik ?? '',
     name: safeIdentity.name ?? '',
     height: safeIdentity.height ?? '',
@@ -117,21 +117,6 @@ const formatPatientResponse = (identity, bmiRow, sugarRow, kesimpulan, sugarCrit
     sugarCriteria: sugarCriteria || buildSugarCriteria(sugarRow?.conclusion, sugarRow?.description),
     sugar_status: sugarRow?.status || null,
   };
-};
-
-const sendWhatsApp = async (phone, code) => {
-  const apiUrl = process.env.WHATSAPP_API_URL;
-  if (apiUrl) {
-    const apiKey = process.env.WHATSAPP_API_KEY;
-    const payload = { phone, message: `Kode verifikasi 2FA Anda: ${code}. Berlaku 5 menit.` };
-    const headers = { 'Content-Type': 'application/json' };
-    if (apiKey) headers['Authorization'] = `Bearer ${apiKey}`;
-    try {
-      const resp = await fetch(apiUrl, { method: 'POST', headers, body: JSON.stringify(payload) });
-      return resp.ok;
-    } catch { return false; }
-  }
-  return false;
 };
 
 const hitungRisikoKesehatan = (bmiResult, sugarCriteria, age) => {
@@ -331,7 +316,6 @@ module.exports = {
   hitungKriteriaGula,
   buildSugarCriteria,
   formatPatientResponse,
-  sendWhatsApp,
   hitungRisikoKesehatan,
   analisisTren,
   evalBloodPressure,
