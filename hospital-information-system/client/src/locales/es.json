@@ -664,6 +664,10 @@
     "allergy_save_failed": "No se pudo guardar la alergia"
   },
   "hospital": {
+    "patientHistory": "Historial del paciente",
+    "latestRecords": "Registros recientes",
+    "patientName": "Nombre del paciente",
+    "searchPatient": "Buscar por nombre o usuario",
     "users": "Usuarios",
     "clinical_templates": "Plantillas clínicas",
     "replacePrescriptionItems": "Reemplazar los artículos de la receta",

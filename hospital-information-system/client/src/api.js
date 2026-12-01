@@ -7,12 +7,19 @@ api.interceptors.request.use((config) => {
   const auth = useAuthStore()
   if (auth.token) {
     config.headers.Authorization = `Bearer ${auth.token}`
+    config.sessionActivityAt = Date.now()
   }
   return config
 })
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    const auth = useAuthStore()
+    if (res.config.sessionActivityAt && res.config.headers.Authorization === `Bearer ${auth.token}`) {
+      auth.noteActivity(res.config.sessionActivityAt)
+    }
+    return res
+  },
   (err) => {
     const status = err.response?.status
     const invalidToken = status === 403 && err.response?.data?.error === 'Token tidak valid'

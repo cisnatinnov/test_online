@@ -664,6 +664,10 @@
     "allergy_save_failed": "Could not save allergy"
   },
   "hospital": {
+    "patientHistory": "Patient history",
+    "latestRecords": "Latest records",
+    "patientName": "Patient name",
+    "searchPatient": "Search by name or username",
     "users": "Users",
     "clinical_templates": "Clinical Templates",
     "replacePrescriptionItems": "Replace prescription items",

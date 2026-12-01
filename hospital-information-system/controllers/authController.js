@@ -6,8 +6,8 @@ const { getMailTransporter } = require('../middlewares/mailTransporter');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { randomInt } = require('node:crypto');
 const { availableChannels, sendPhoneCode } = require('../services/twoFactorDelivery');
+const { issueSession } = require('../services/authSessions');
 
-const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_TEMP_SECRET = process.env.JWT_TEMP_SECRET;
 const SALT_ROUNDS = 10;
 
@@ -65,7 +65,7 @@ exports.register = async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-    const user = await sequelize.transaction(async transaction => {
+    const { user, token } = await sequelize.transaction(async transaction => {
       const account = await User.create({ username, email, password: hashedPassword, phone: phone || null, role: 'user' }, { transaction });
       if (name) {
         await Identity.create({
@@ -81,10 +81,9 @@ exports.register = async (req, res) => {
       }
       await AuditEvent.create({ user_id: account.id, resource: 'patients', record_id: account.id,
         action: 'create', outcome: 'allowed' }, { transaction });
-      return account;
+      return { user: account, token: await issueSession(account, { transaction }) };
     });
 
-    const token = jwt.sign({ id: user.id, username: user.username, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '24h' });
     const userData = {};
     userSafeFields.forEach((f) => { userData[f] = user[f]; });
     return apiResponse(res, { data: { token, user: userData } });
@@ -269,7 +268,7 @@ exports.verify2FA = async (req, res) => {
     if (!user) {
       return apiResponse(res, { error: 'User tidak ditemukan', status: 401 });
     }
-    const token = jwt.sign({ id: user.id, username: user.username, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '24h' });
+    const token = await issueSession(user);
     const userData = {};
     userSafeFields.forEach((f) => { userData[f] = user[f]; });
     return apiResponse(res, { data: { token, user: userData } });

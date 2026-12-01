@@ -88,6 +88,8 @@ Nurses can update appointments only from `booked` to `checked_in` and lab orders
 
 Public registration creates a patient account with role `user`. API startup seeds the initial admin. Authenticated routes use a bearer token. Every signed-in role can create or update its own identity from Profile.
 
+Sessions expire after **15 minutes of inactivity** or **8 hours from sign-in**, whichever comes first. The API enforces both limits. Authenticated API requests and throttled reports from browser interaction update the idle deadline. The browser returns the user to sign-in when the session expires. Existing tokens issued before this change require a fresh sign-in.
+
 Role-specific records are available through `GET /api/hospital-records/:resource?page=1`, with 25 records per page. The response includes the record fields, rows, count, page size, record key, and permitted write actions. Create through `POST /api/hospital-records/:resource` and update through `PATCH /api/hospital-records/:resource/:id`. Use the resource keys in the permissions table. Reception links patient identity records to existing patient accounts. Billing snapshots catalog prices, associates the invoice with the encounter’s patient, and records payments against the remaining balance.
 
 Doctors can use **Appointments** to find the appointment ID for a new encounter. A prescription is issued with its items in one transaction. Pending prescriptions can be edited or cancelled. The application preserves prescriptions once dispensing has begun. The stock total excludes expired batches and follows the same UTC expiry rule as dispensing.
@@ -142,6 +144,10 @@ npm run db:uuid -- --apply .\ownership.json
 PostgreSQL applies the ownership changes and UUID conversion in one transaction. If any identity still has a missing or shared owner, the transaction rolls back. On success, start the API to finish schema setup. The readings follow their original identities through the conversion.
 
 ## EMR and pharmacy
+
+Each EMR list displays the newest record per patient for that page. Encounters are ordered by encounter date, and other EMR records are ordered by creation time. Select a patient name to see that patient's paginated history. History tabs show the EMR pages available to the signed-in role. Use **Latest records** to return to the overview.
+
+The history view uses `GET /api/hospital-records/:resource?patient_id=<uuid>&page=1`. The existing role and doctor-assignment scopes apply to both the overview and history, including direct API requests.
 
 Lab orders and prescriptions reference an encounter. Prescription items reference catalog medications. A medication SKU is unique, and a batch number is unique within a medication. Prices use fixed-point decimals with two fractional digits.
 

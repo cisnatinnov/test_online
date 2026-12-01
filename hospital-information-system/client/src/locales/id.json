@@ -664,6 +664,10 @@
     "allergy_save_failed": "Gagal menyimpan alergi"
   },
   "hospital": {
+    "patientHistory": "Riwayat pasien",
+    "latestRecords": "Data terbaru",
+    "patientName": "Nama pasien",
+    "searchPatient": "Cari berdasarkan nama atau nama pengguna",
     "users": "Pengguna",
     "clinical_templates": "Templat Klinis",
     "replacePrescriptionItems": "Ganti item resep",

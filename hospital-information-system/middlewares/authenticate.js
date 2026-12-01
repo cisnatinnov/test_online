@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const { User } = require('../models');
 const { auditContext } = require('../services/recordAudit');
+const { touchSession } = require('../services/authSessions');
 
 const JWT_SECRET = process.env.JWT_SECRET;
 if (!JWT_SECRET) { console.error('FATAL: JWT_SECRET is not set'); process.exit(1); }
@@ -22,6 +23,7 @@ function authenticateToken(req, res, next) {
     try {
       const account = await User.findByPk(user.id, { attributes: ['id', 'role'] });
       if (!account) return res.status(401).json({ error: 'Token tidak valid' });
+      if (!await touchSession(user)) return res.status(401).json({ error: 'Token kedaluwarsa' });
       req.user = { ...user, role: account.role };
       return auditContext(req, res, next);
     } catch (error) {

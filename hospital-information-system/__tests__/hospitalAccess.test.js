@@ -6,14 +6,17 @@ jest.mock('../config/database', () => {
 process.env.JWT_SECRET = 'hospital-permission-test';
 const jwt = require('jsonwebtoken');
 const m = require('../models');
+const { issueSession } = require('../services/authSessions');
 const router = require('../routes/hospitalRecordsRoutes');
 
 async function request(user, method, resource, { id, body, query = {}, tokenRole = user.role } = {}) {
-  const token = jwt.sign({ id: user.id, role: tokenRole }, process.env.JWT_SECRET);
+  const session = jwt.decode(await issueSession(user));
+  const token = jwt.sign({ ...session, role: tokenRole }, process.env.JWT_SECRET);
   const req = { headers: { authorization: 'Bearer ' + token }, params: { resource, id }, query, body };
   return new Promise((resolve, reject) => {
     const auth = router.stack[0].handle;
-    const path = resource === 'booking/doctors' ? '/booking/doctors' : method === 'patch' ? '/:resource/:id' : '/:resource';
+    const path = ['booking/doctors', 'identity/options'].includes(resource) ? '/' + resource
+      : method === 'patch' ? '/:resource/:id' : '/:resource';
     const handlers = router.stack.find(layer => layer.route?.path === path && layer.route.methods[method]).route.stack;
     function next(error) {
       if (error) return reject(error);
@@ -195,7 +198,7 @@ test('doctors write assigned clinical records and admins can only read them', as
     body: { items: [{ ...line, quantity_prescribed: 3 }] } })).status).toBe(200);
   expect((await m.PrescriptionItem.findOne({ where: { prescription_id: prescription.id } })).quantity_prescribed).toBe(3);
   for (const [resource, id] of Object.entries({ encounters: encounter.id, encounter_diagnoses: created.id, lab_orders: lab.id, prescriptions: prescription.id })) {
-    const listing = await request(admin, 'get', resource);
+    const listing = await request(admin, 'get', resource, { query: resource === 'prescriptions' ? {} : { patient_id: patient.id } });
     expect(listing.data.rows.map(row => row.id)).toContain(id);
     expect(listing.data.actions).toEqual([]);
     expect((await request(admin, 'patch', resource, { id, body: {} })).status).toBe(403);
@@ -213,4 +216,31 @@ test('doctors see usable stock but only administrators manage clinical templates
   expect((await request(admin, 'patch', 'users', { id: patient.id, body: { phone: '+628123456789', role: 'admin' } })).status).toBe(200);
   expect((await patient.reload()).role).toBe('user');
   expect((await request(admin, 'get', 'users')).data.rows.find(row => row.id === patient.id)).not.toHaveProperty('password');
+});
+
+test('patient references have display names and the identity picker is role scoped', async () => {
+  const response = await request(nurse, 'get', 'identity/options', {
+    query: { resource: 'vital_signs', search: 'OTHER PATIENT' },
+  });
+  expect(response.data).toEqual([expect.objectContaining({ id: otherPatient.id, name: 'Other Patient' })]);
+  expect((await request(doctor, 'get', 'identity/options', {
+    query: { resource: 'vital_signs' },
+  })).status).toBe(403);
+  const listing = await request(receptionist, 'get', 'appointments');
+  expect(listing.data.fields).toContain('patient_name');
+  expect(listing.data.rows.find(row => row.id === appointment.id)).toMatchObject({ patient_name: 'Patient' });
+});
+
+test('EMR shows one newest row per patient and history respects the assigned doctor', async () => {
+  const newest = await m.Encounter.create({
+    appointment_id: appointment.id, encounter_date: new Date('2090-01-01'), visit_summary: 'Newest entry',
+  });
+  const listing = await request(doctor, 'get', 'encounters');
+  expect(listing.data.rows).toEqual([expect.objectContaining({
+    id: newest.id, patient_name: 'Patient', emr_patient_id: patient.id,
+  })]);
+  const history = await request(doctor, 'get', 'encounters', { query: { patient_id: patient.id } });
+  expect(history.data.rows[0].id).toBe(newest.id);
+  expect(history.data.rows.map(row => row.id)).toContain(encounter.id);
+  expect((await request(otherDoctor, 'get', 'encounters', { query: { patient_id: patient.id } })).data.rows).toEqual([]);
 });

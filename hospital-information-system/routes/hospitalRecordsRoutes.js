@@ -1,18 +1,52 @@
 const express = require('express');
 const authenticateToken = require('../middlewares/authenticate');
 const authorize = require('../middlewares/authorize');
-const { Op } = require('sequelize');
+const { Op, col, fn, where } = require('sequelize');
 const { Identity, User } = require('../models');
 const { apiResponse } = require('../middlewares/apiResponse');
 const { resources, readScope, addAvailableStock } = require('../services/hospitalRecords');
 const { workflows, mutate } = require('../services/hospitalWorkflows');
 const { audit } = require('../services/recordAudit');
+const emrRecords = require('../services/emrRecords');
 const menu = require('../config/hospitalAccess.json');
 
 const router = express.Router();
 const roles = new Map(Object.entries(Object.assign({}, ...Object.values(menu))));
 const audited = { patients: 'patients', patient_accounts: 'patients', encounters: 'encounters', billable_encounters: 'encounters' };
+const identityColumns = ['identity_id', 'id_identity', 'patient_id'];
 router.use(authenticateToken);
+
+router.get('/identity/options', authorize('receptionist', 'nurse'), async (req, res, next) => {
+  const resource = req.query.resource;
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+  const registration = resource === 'patients' && req.user.role === 'receptionist';
+  if (!registration && !(req.user.role === 'nurse' && ['vital_signs', 'patient_allergies'].includes(resource)) &&
+      !(req.user.role === 'receptionist' && resource === 'appointments')) {
+    return apiResponse(res, { error: 'Access denied.', status: 403 });
+  }
+  try {
+    const pattern = '%' + search.toLowerCase().replace(/[\\%_]/g, '\\$&') + '%';
+    const rows = await User.findAll({
+      attributes: ['id', 'username'],
+      where: {
+        role: 'user',
+        ...(search ? { [Op.or]: [
+          where(fn('LOWER', col('User.username')), { [Op.like]: pattern }),
+          where(fn('LOWER', col('Identity.name')), { [Op.like]: pattern }),
+        ] } : {}),
+      },
+      include: [{ model: Identity, attributes: ['name'], required: !registration }],
+      subQuery: false,
+      order: [['username', 'ASC']],
+      limit: 50,
+    });
+    await audit('patients', 'read', rows.map(row => row.id));
+    res.set('Cache-Control', 'no-store');
+    return apiResponse(res, { data: rows.map(row => ({ id: row.id, name: row.Identity?.name || row.username, username: row.username })) });
+  } catch (error) {
+    return next(error);
+  }
+});
 
 router.get('/:resource', async (req, res, next) => {
   const { resource } = req.params;
@@ -31,11 +65,19 @@ router.get('/:resource', async (req, res, next) => {
     const { model, key = 'id', fields, include } = resources[resource];
     const { projection, ...scope } = await readScope(resource, req.user);
     const columns = projection || fields || Object.keys(model.getAttributes()).filter(field => field !== 'updatedAt');
+    const isEmr = Object.hasOwn(menu.emr, resource);
+    const patientId = req.query.patient_id;
+    if (patientId !== undefined && (!isEmr || typeof patientId !== 'string' ||
+        !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(patientId))) {
+      return apiResponse(res, { error: 'Invalid patient filter.', status: 400 });
+    }
+    const emr = isEmr ? emrRecords(resource, model, req.user, scope.where, patientId) : null;
     const { count, rows } = await model.findAndCountAll({
-      attributes: columns,
+      attributes: emr ? [...columns, emr.patientAttribute] : columns,
       include,
       ...scope,
-      order: [['createdAt', 'DESC'], [key, 'DESC']],
+      ...(emr ? { where: emr.where } : {}),
+      order: emr?.order || [['createdAt', 'DESC'], [key, 'DESC']],
       limit: pageSize,
       offset: (page - 1) * pageSize,
     });
@@ -56,8 +98,19 @@ router.get('/:resource', async (req, res, next) => {
       }
       return entry;
     });
+    const identityField = emr ? 'emr_patient_id' : identityColumns.find(field => responseFields.includes(field));
+    if (identityField) {
+      const ids = [...new Set(entries.map(row => row[identityField]).filter(Boolean))];
+      const accounts = await User.findAll({
+        attributes: ['id', 'username'], where: { id: ids },
+        include: [{ model: Identity, attributes: ['name'] }],
+      });
+      await audit('patients', 'read', accounts.map(account => account.id));
+      const names = new Map(accounts.map(account => [account.id, account.Identity?.name || account.username]));
+      for (const row of entries) row.patient_name = names.get(row[identityField]) ?? null;
+    }
     res.set('Cache-Control', 'no-store');
-    return apiResponse(res, { data: { fields: responseFields,
+    return apiResponse(res, { data: { fields: identityField ? [...responseFields, 'patient_name'] : responseFields,
       rows: stockView ? await addAvailableStock(entries) : entries, count, pageSize, actions, key } });
   } catch (error) {
     return next(error);

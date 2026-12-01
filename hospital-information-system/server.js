@@ -58,6 +58,7 @@ app.use(express.static(clientDist, { maxAge: 0 }));
 
 app.use('/api', healthTrafficMiddleware);
 app.use('/api/auth', authLimiter, authRoutes);
+app.post('/api/session/activity', apiLimiter, authenticateToken, (_req, res) => res.status(204).end());
 app.use('/api/bmi', apiLimiter, bmiRoutes);
 app.use('/api/bloodsugar', apiLimiter, bloodSugarRoutes);
 app.use('/api/identities', apiLimiter, identityRoutes);

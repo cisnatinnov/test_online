@@ -22,6 +22,7 @@ const DispensingLog = require('./DispensingLog');
 const { ServiceCatalog, Invoice, InvoiceItem, Payment } = require('./billing');
 const AuditEvent = require('./AuditEvent');
 const ClinicalTemplate = require('./ClinicalTemplate');
+const AuthSession = require('./AuthSession');
 const { auditModel } = require('../services/recordAudit');
 
 User.hasMany(TwoFactorCode, { foreignKey: 'user_id' });
@@ -80,5 +81,6 @@ Payment.belongsTo(Invoice, { foreignKey: 'invoice_id', onDelete: 'RESTRICT' });
 
 auditModel(Identity, 'patients', 'user_id');
 auditModel(Encounter, 'encounters', 'id');
+AuthSession.belongsTo(User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
 
-module.exports = { sequelize, User, TwoFactorCode, Identity, BMI, BloodSugar, VitalSigns, HealthTraffic, Allergy, Appointment, Encounter, Icd10Code, EncounterProblem, LabOrder, Medication, MedicationBatch, Prescription, PrescriptionItem, DispensingLog, ServiceCatalog, Invoice, InvoiceItem, Payment, AuditEvent, ClinicalTemplate };
+module.exports = { sequelize, User, TwoFactorCode, Identity, BMI, BloodSugar, VitalSigns, HealthTraffic, Allergy, Appointment, Encounter, Icd10Code, Medication, EncounterProblem, LabOrder, MedicationBatch, Prescription, PrescriptionItem, DispensingLog, ServiceCatalog, Invoice, InvoiceItem, Payment, AuditEvent, ClinicalTemplate, AuthSession };
